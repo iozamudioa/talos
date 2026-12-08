@@ -4,7 +4,7 @@
 
 Talos sigue el patrón de bank-front: Nginx y un acompañante curl (talos-emissary). El acompañante genera un identificador por arranque y registra la instancia cada 30 segundos mediante HTTP Basic. Solo envía identidad, destino, healthPath y versión; Bastion conserva la autoridad sobre dominio, rutas y permisos.
 
-La definición propuesta en kingdom/tavern-definition.json cubre talos.ioza.dev/**, exige KNIGHT y deja publicPaths vacío: página, estáticos, /api/**, /live, /health y /api/session pasan por la autenticación de Bastion. KNIGHT representa una sesión de Kingdom; esta configuración no introduce permisos diferentes por cámara ni un rol exclusivo de Talos.
+La definición propuesta en kingdom/tavern-definition.json cubre talos.ioza.dev/**, exige KNIGHT para los datos y publica únicamente archivos concretos de la interfaz: app.js, config.js, style.css, manifest.json, sw.js y los iconos. Estos archivos permiten arrancar la comprobación de sesión y abrir Audience. La página, /api/**, /live, /health y /api/session siguen protegidos. No usar comodines globales para publicar los archivos. KNIGHT representa una sesión de Kingdom; esta configuración no introduce permisos diferentes por cámara ni un rol exclusivo de Talos.
 
 Nginx ofrece /health para comprobaciones internas y /api/session (204) para que el navegador verifique que su petición atravesó Bastion. /api/session no autentica por sí mismo. El frontend comprueba la sesión antes de usar registros persistidos, cada minuto mientras está visible y al volver a la pestaña. Ante 401/403 detiene videos, elimina imágenes y registros locales; 401 inicia Audience con returnTo. Un stream abierto no se revoca instantáneamente: la comprobación periódica lo detiene al detectar la pérdida de sesión.
 
@@ -46,3 +46,9 @@ Usar https://talos.ioza.dev como entrada de la PWA. Aunque Bastion también crea
 - Kingdom: docs/tavern-catalog.md, TavernDefinition, SessionKnightAuthenticator y RoyalGuardFilter.
 
 La preparación en GitHub no demuestra que el catálogo, NPM o la red del servidor ya estén configurados.
+
+## Ajuste de archivos públicos en un catálogo existente
+
+Actualizar publicPaths con la lista exacta de kingdom/tavern-definition.json. El commit no modifica automáticamente MongoDB. La comprobación de sesión /api/session debe seguir protegida y devolver 401 sin cookie; app.js y config.js deben devolver 200 sin cookie. No se soluciona añadiendo CORS a Audience.
+
+El RegisterTavernService actual valida la política contra los manifiestos persistidos. Si Talos ya está registrado, actualizar también publicPaths en TODOS los documentos con tavernId = talos de kingdom_taverns para que coincidan con la definición; de lo contrario el siguiente registro puede fallar con conflicto. Después del cambio consistente, el acompañante actualiza la copia en memoria en su siguiente registro.

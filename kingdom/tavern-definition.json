@@ -9,6 +9,15 @@
   "capabilities": [
     "ui"
   ],
-  "publicPaths": [],
+  "publicPaths": [
+    "/app.js",
+    "/config.js",
+    "/style.css",
+    "/manifest.json",
+    "/sw.js",
+    "/icon.svg",
+    "/icon-192.png",
+    "/icon-512.png"
+  ],
   "enabled": true
 }
