@@ -89,3 +89,15 @@
 .card.is-mini .camera-mini-close{display:grid;place-items:center;position:absolute;top:5px;left:5px;z-index:4;width:32px;height:32px;padding:0;border-radius:50%;background:#10151cd9;color:#fff;font:24px system-ui,sans-serif}
 .card.is-mini .camera-name{top:6px;right:6px;max-width:calc(100% - 48px);padding:2px 6px;font-size:13px}
 @media(max-width:600px){.card.is-mini .media{top:calc(env(safe-area-inset-top,0px) + 8px);right:calc(env(safe-area-inset-right,0px) + 8px);width:min(220px,48vw)}}
+
+@media(max-width:600px){
+ .bar{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:12px;background:#151d26;border:1px solid #2b3744;border-radius:12px}
+ .bar h2{grid-column:1 / -1;grid-row:1;margin:0 0 4px;font-size:18px}
+ .bar .date-navigation{grid-column:1 / -1;grid-row:2;display:grid;grid-template-columns:40px minmax(0,1fr) 40px;gap:0;width:100%;max-width:100%;justify-self:stretch;border:1px solid #405166;border-radius:8px;background:#202d3b;overflow:hidden}
+ .bar .date-navigation input{width:100%;max-width:100%;min-width:0;height:44px;padding:6px 10px;border:0;border-radius:0;background:transparent;text-align:center;text-align-last:center;font-size:16px}
+ .bar .date-navigation button{width:40px;height:44px;min-width:40px;min-height:44px;border:0;border-radius:0;background:transparent;font-size:18px}
+ .bar .date-navigation button:first-child{border-right:1px solid #405166}
+ .bar .date-navigation button:last-child{border-left:1px solid #405166}
+ .bar #filter,.bar #hour{grid-row:3;width:100%;max-width:100%;justify-self:stretch;height:44px;min-height:44px;padding:6px 10px;font-size:16px;background:#202d3b;border:1px solid #405166;border-radius:8px}
+ .bar #filter{grid-column:1}.bar #hour{grid-column:2}
+}
