@@ -101,7 +101,34 @@ async function startLiveRTC(c,video,camera,request){
  await pc.setRemoteDescription(answer);
 }
 
-function stop(c){clearTimeout(c.liveTimer);c.liveTimer=null;if(c.liveAbort){c.liveAbort.abort();c.liveAbort=null}if(c.rtc){c.rtc.ontrack=c.rtc.onconnectionstatechange=null;c.rtc.close();c.rtc=null}c.card.classList.remove('is-mini');c.request++;if(c.video){const v=c.video;c.video=null;v.onpause=v.onerror=v.onplaying=null;v.pause();if(v.srcObject){for(const track of v.srcObject.getTracks())track.stop();v.srcObject=null}v.removeAttribute('src');v.load();v.remove()}c.img.hidden=false;c.button.hidden=false;c.button.disabled=false;c.button.textContent='▶';c.button.setAttribute('aria-label',`Ver en vivo: ${c.name}`);scheduleMiniPlayers()}
+function screenshotButton(video,camera,report){
+ const button=document.createElement('button');button.type='button';button.title='Capturar y compartir imagen';button.setAttribute('aria-label',button.title);
+ button.style.cssText='position:absolute;top:8px;right:8px;z-index:5;width:38px;height:38px;padding:7px;display:grid;place-items:center;border-radius:8px;background:#10151cdd;color:white;border:1px solid #64748b';
+ button.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg>';
+ let pending=null;
+ button.onclick=async e=>{
+  e.stopPropagation();
+  try{
+   if(sessionRevoked)return;
+   let file=pending;pending=null;
+   if(!file){
+    if(video.readyState<2||!video.videoWidth)throw Error('Espera a que el video esté listo.');
+    const canvas=document.createElement('canvas');canvas.width=video.videoWidth;canvas.height=video.videoHeight;
+    canvas.getContext('2d').drawImage(video,0,0);
+    const data=canvas.toDataURL('image/jpeg',0.95),raw=atob(data.split(',')[1]),bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));
+    const now=new Date(),pad=n=>String(n).padStart(2,'0'),stamp=now.getFullYear()+pad(now.getMonth()+1)+pad(now.getDate())+'-'+pad(now.getHours())+pad(now.getMinutes())+pad(now.getSeconds());
+    file=new File([bytes],'talos-'+String(camera()).replace(/[^a-zA-Z0-9_-]/g,'-')+'-'+stamp+'.jpg',{type:'image/jpeg'});
+    const url=URL.createObjectURL(file),a=document.createElement('a');a.href=url;a.download=file.name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+   }
+   if(navigator.share&&navigator.canShare?.({files:[file]})){
+    try{await navigator.share({files:[file],title:'Talos'});}
+    catch(err){if(err.name==='NotAllowedError'){pending=file;report('Imagen descargada. Pulsa otra vez la cámara para compartir.');}else if(err.name!=='AbortError')throw err;}
+   }else report('Imagen descargada. Compartir archivos no está disponible en este navegador.');
+  }catch(err){report(err.message);}
+ };
+ return button;
+}
+function stop(c){c.screenshot?.remove();c.screenshot=null;clearTimeout(c.liveTimer);c.liveTimer=null;if(c.liveAbort){c.liveAbort.abort();c.liveAbort=null}if(c.rtc){c.rtc.ontrack=c.rtc.onconnectionstatechange=null;c.rtc.close();c.rtc=null}c.card.classList.remove('is-mini');c.request++;if(c.video){const v=c.video;c.video=null;v.onpause=v.onerror=v.onplaying=null;v.pause();if(v.srcObject){for(const track of v.srcObject.getTracks())track.stop();v.srcObject=null}v.removeAttribute('src');v.load();v.remove()}c.img.hidden=false;c.button.hidden=false;c.button.disabled=false;c.button.textContent='▶';c.button.setAttribute('aria-label',`Ver en vivo: ${c.name}`);scheduleMiniPlayers()}
 for(const camera of cfg.cameras){
  const opt=new Option(camera.name,camera.code);$('filter').add(opt);
  const card=document.createElement('article');card.className='card';
@@ -118,7 +145,7 @@ for(const camera of cfg.cameras){
    await checkSession();
    if(request!==c.request||document.hidden)return;
    const v=document.createElement('video');v.controls=true;v.autoplay=true;v.muted=true;v.playsInline=true;v.setAttribute('aria-label',`En vivo: ${camera.name}`);
-   c.video=v;img.hidden=true;button.hidden=true;media.append(v);
+   c.video=v;img.hidden=true;button.hidden=true;media.append(v);c.screenshot=screenshotButton(v,()=>camera.code,setStatus);media.append(c.screenshot);
    v.onplaying=scheduleMiniPlayers;
    v.onpause=()=>{if(c.video===v){stop(c);button.focus()}};
    v.onerror=()=>{if(c.video===v){stop(c);setStatus('No se pudo iniciar la transmisión.')}};
@@ -354,6 +381,7 @@ function timelapseCreationSpeed(fps){const label={6:'Baja',12:'Media',24:'Alta'}
 function timelapseLocalValue(date){return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}T${String(date.getHours()).padStart(2,'0')}:${String(date.getMinutes()).padStart(2,'0')}`}
 
 const timelapseVideo=$('timelapse-preview');
+$('timelapse-player').style.position='relative';$('timelapse-player').append(screenshotButton(timelapseVideo,()=>$('timelapse-camera').value,message=>$('timelapse-status').textContent=message));
 let speedHoldTimer=null,speedHoldActive=false,speedBeforeHold=1,speedTouchStart=null,speedSuppressClickUntil=0;
 function updateTimelapseSpeed(){const speed=timelapseVideo.playbackRate;$('timelapse-speed').textContent=speed+'×';$('timelapse-speed').setAttribute('aria-pressed',String(speed===2));$('timelapse-speed').setAttribute('aria-label',speed===2?'Velocidad 2×. Cambiar a 1×':'Cambiar a velocidad 2×')}
 function endSpeedHold(){clearTimeout(speedHoldTimer);speedHoldTimer=null;speedTouchStart=null;if(speedHoldActive){speedHoldActive=false;timelapseVideo.playbackRate=speedBeforeHold;$('timelapse-player').classList.remove('speed-hold');updateTimelapseSpeed()}}
