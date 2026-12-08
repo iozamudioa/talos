@@ -6,7 +6,7 @@ import threading
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from core import CCTV, ID, Store, gpu_probe, normalize, worker
+from core import CCTV, ID, Store, gpu_probe, normalize, worker, daily_scheduler
 
 
 def byte_range(header, size):
@@ -173,6 +173,11 @@ def main():
     stopping = threading.Event()
     thread = threading.Thread(target=worker, args=(store, cctv, device, stopping), daemon=True)
     thread.start()
+    if os.getenv('TIMELAPSE_DAILY_ENABLED', 'true').lower() == 'true':
+        zone = os.getenv('TIMELAPSE_TIMEZONE', 'America/Mexico_City')
+        from zoneinfo import ZoneInfo
+        ZoneInfo(zone)  # Fail explicitly if the container lacks timezone data.
+        threading.Thread(target=daily_scheduler, args=(store, cameras, zone, stopping), daemon=True).start()
     server = ThreadingHTTPServer(("0.0.0.0", 8090),
                                 handler(store, cameras, device, os.getenv("PUBLIC_ORIGIN", "https://talos.ioza.dev")))
     server.daemon_threads = True

@@ -7,7 +7,7 @@ function login(){if(authenticationRedirectStarted)return;authenticationRedirectS
 function revokeSession(){
  if(sessionRevoked)return;sessionRevoked=true;generation++;
  for(const c of cards.values()){stop(c);c.img.removeAttribute('src')}
- if($('photo').open)$('photo').close();
+ if($('talos-about').open)$('talos-about').close();if($('photo').open)$('photo').close();
  if($('timelapse').open)$('timelapse').close();$('timelapse-jobs').replaceChildren();events=[];pages.clear();totals.clear();hourlyEvents.clear();dailyCache.clear();resetEventImages();
  for(const u of urls)URL.revokeObjectURL(u);urls.clear();$('event-total').textContent='';$('events').textContent='Sesión no disponible.';
  try{for(const key of Object.keys(localStorage))if(key.startsWith(DAILY_CACHE_PREFIX))localStorage.removeItem(key)}catch{}
@@ -475,6 +475,23 @@ $('timelapse-form').onsubmit=async e=>{
 };
 $('timelapse').addEventListener('close',()=>{timelapseDeletePending=false;timelapseShareToken++;timelapseSharedFile=null;timelapseShareBusy=false;clearTimeout(timelapseTimer);timelapseListVersion++;stopTimelapsePreview()});
 $('timelapse').addEventListener('click',e=>{if(e.target===$('timelapse')){const r=$('timelapse').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('timelapse').close()}});
+
+
+let talosSecretTaps=[],talosAboutHistory=null,talosAboutBackPending=false;
+function openTalosStory(){
+ if(sessionRevoked||talosAboutBackPending||$('talos-about').open)return;
+ $('talos-about').showModal();
+ const id='talos-about-'+Date.now();
+ try{history.pushState({...history.state,talosAbout:id},'',location.href);talosAboutHistory=id}catch{talosAboutHistory=null}
+}
+$('talos-secret').onclick=()=>{
+ const now=Date.now();talosSecretTaps=talosSecretTaps.filter(time=>now-time<=1000);talosSecretTaps.push(now);
+ if(talosSecretTaps.length===3){talosSecretTaps=[];openTalosStory()}
+};
+$('close-talos-about').onclick=()=>$('talos-about').close();
+$('talos-about').addEventListener('click',e=>{if(e.target!==$('talos-about'))return;const r=$('talos-about').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('talos-about').close()});
+$('talos-about').addEventListener('close',()=>{const id=talosAboutHistory;talosAboutHistory=null;talosSecretTaps=[];if(id&&history.state?.talosAbout===id){talosAboutBackPending=true;history.back()}if($('talos-secret').isConnected)$('talos-secret').focus()});
+window.addEventListener('popstate',e=>{talosAboutBackPending=false;if($('talos-about').open&&e.state?.talosAbout!==talosAboutHistory)$('talos-about').close()});
 
 if(!$('date').value)$('date').value=localDate();
 checkSession().then(()=>load(true)).catch(e=>setStatus(e.message));

@@ -166,3 +166,15 @@
 main>.eyebrow{display:none}
 main>h1{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #status.status-quiet{display:none}
+
+.brand-trigger{display:block;padding:0;border:0;background:transparent;line-height:0;border-radius:10px;touch-action:manipulation;user-select:none}
+#talos-about{width:min(460px,calc(100% - 28px));max-width:calc(100% - 28px);max-height:calc(100dvh - 28px);padding:24px;border-radius:18px;overflow:auto}
+.talos-about-header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.talos-about-eyebrow{font-size:11px;letter-spacing:.2em;color:#8bcbb7}
+#close-talos-about{width:40px;height:40px;padding:0;font:28px system-ui,sans-serif}
+#talos-about .talos-about-mark{width:64px;height:64px;margin:18px 0 12px}
+#talos-about h2{font-size:26px;line-height:1.15;margin:0 0 16px}
+#talos-about p{line-height:1.5;color:#c3cedb}
+#talos-about .talos-about-secret{color:#8bcbb7;padding-top:12px;border-top:1px solid #2b3744}
+#talos-about a{font-size:14px;color:#8bcbb7}
+@media(max-width:600px){#talos-about{padding:18px}#talos-about h2{font-size:24px}}

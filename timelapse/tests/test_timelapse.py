@@ -1,11 +1,11 @@
 import json
 import tempfile
 import unittest
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
-from core import CCTV, Store, ffmpeg_command, normalize
+from core import CCTV, Store, ffmpeg_command, normalize, schedule_previous_day
 from server import byte_range
 
 NOW = datetime(2026, 12, 8, 6, 0, tzinfo=timezone.utc)
@@ -162,6 +162,43 @@ class JobsTest(unittest.TestCase):
         self.create()
         self.assertTrue(self.store.delete(self.job_id))
         self.assertIsNone(self.store.claim())
+
+
+    def test_daily_midnight_and_no_duplicates(self):
+        zone = timezone(timedelta(hours=-6))
+        with patch("core.ZoneInfo", return_value=zone):
+            schedule_previous_day(self.store, {"saloncito"}, now=NOW-timedelta(seconds=1))
+            first = self.store.list()[0]
+            self.assertTrue(first["start"].startswith("2026-12-06T06:00:00"))
+            schedule_previous_day(self.store, {"saloncito"}, now=NOW)
+            schedule_previous_day(self.store, {"saloncito"}, now=NOW+timedelta(hours=1))
+        jobs = self.store.list()
+        self.assertEqual(len(jobs), 2)
+        current = next(job for job in jobs if job["start"].startswith("2026-12-07"))
+        self.assertEqual(current["fps"], 24)
+        self.assertTrue(current["end"].startswith("2026-12-08T06:00:00"))
+
+    def test_daily_reuses_manual_high_speed_and_survives_restart(self):
+        key, request, cutoff = normalize({**BODY, "fps": 24}, {"saloncito"}, NOW)
+        self.store.create(key, request, cutoff)
+        with patch("core.ZoneInfo", return_value=timezone(timedelta(hours=-6))):
+            schedule_previous_day(self.store, {"saloncito"}, now=NOW)
+            schedule_previous_day(Store(self.temp.name), {"saloncito"}, now=NOW)
+            self.assertEqual(len(self.store.list()), 1)
+            self.store.delete(key)
+            schedule_previous_day(self.store, {"saloncito"}, now=NOW)
+            self.assertEqual(self.store.list(), [], "manual deletion must not regenerate on each tick")
+
+    def test_daily_retries_when_queue_has_room(self):
+        for fps in (1, 2, 3):
+            key, req, cutoff = normalize({**BODY, "fps": fps}, {"saloncito"}, NOW)
+            self.store.create(key, req, cutoff)
+        with patch("core.ZoneInfo", return_value=timezone(timedelta(hours=-6))):
+            schedule_previous_day(self.store, {"saloncito"}, now=NOW)
+            self.assertEqual(len(self.store.list()), 3)
+            self.store.delete(key)
+            schedule_previous_day(self.store, {"saloncito"}, now=NOW)
+            self.assertTrue(any(job["fps"] == 24 for job in self.store.list()))
 
     def test_byte_ranges(self):
         self.assertEqual(byte_range(None, 100), (0, 99, False))

@@ -14,6 +14,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from contextlib import contextmanager
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 UTC = timezone.utc
 ID = re.compile(r"^[a-f0-9]{32}$")
@@ -142,6 +143,7 @@ class Store:
         self.db = self.root / "jobs.sqlite3"
         self.lock = threading.RLock()
         with self.connect() as connection:
+            connection.execute("CREATE TABLE IF NOT EXISTS daily_runs (day TEXT NOT NULL, camera TEXT NOT NULL, PRIMARY KEY(day,camera))")
             connection.execute("CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, "
                                "request TEXT NOT NULL, cutoff TEXT NOT NULL, state TEXT NOT NULL, "
                                "message TEXT NOT NULL, frames INTEGER NOT NULL DEFAULT 0, created TEXT NOT NULL)")
@@ -284,3 +286,36 @@ def worker(store, cctv, device, stopping):
         except Exception:
             # Keep the worker alive after a transient database/disk failure.
             stopping.wait(3)
+
+def schedule_previous_day(store, cameras, zone_name="America/Mexico_City", now=None):
+    now = now or datetime.now(UTC)
+    zone = ZoneInfo(zone_name)
+    end = datetime.combine(now.astimezone(zone).date(), datetime.min.time(), tzinfo=zone)
+    start = end - timedelta(days=1)
+    day = start.date().isoformat()
+    for camera in sorted(cameras):
+        with store.lock:
+            with store.connect() as connection:
+                done = connection.execute("SELECT 1 FROM daily_runs WHERE day=? AND camera=?", (day, camera)).fetchone()
+            if done:
+                continue
+            job_id, request, cutoff = normalize({"camera": camera, "start": start.isoformat(),
+                                                "end": end.isoformat(), "fps": 24}, cameras, now)
+            try:
+                job, created = store.create(job_id, request, cutoff)
+            except OverflowError:
+                continue  # Retry when the worker makes room; never mark a missed enqueue as done.
+            with store.connect() as connection:
+                connection.execute("INSERT OR IGNORE INTO daily_runs VALUES (?,?)", (day, camera))
+            print(f"Daily timelapse {day} camera={camera} fps=24 job={job_id} created={created}", flush=True)
+
+
+def daily_scheduler(store, cameras, zone_name, stopping):
+    # First tick recovers yesterday after a restart; later ticks notice local midnight.
+    while not stopping.is_set():
+        try:
+            schedule_previous_day(store, cameras, zone_name)
+        except Exception as error:
+            print(f"Daily timelapse scheduling failed: {error}", flush=True)
+        stopping.wait(15)
+

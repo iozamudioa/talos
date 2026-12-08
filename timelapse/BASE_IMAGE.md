@@ -9,7 +9,7 @@ Si el registro no permite consultar el manifiesto o está temporalmente inaccesi
 Para actualizar las dependencias del sistema o renovar la imagen Python, incrementar el comentario Base revision de Dockerfile.base (o cambiar su contenido). Esto produce un tag nuevo y obliga a reconstruir una sola vez. No se actualizan paquetes automáticamente en cada despliegue.
 
 El Dockerfile de la aplicación incluye como valor predeterminado la base actual:
-registry.ioza.dev/ci/talos-vaapi:23c481b313ded53e
+registry.ioza.dev/ci/talos-vaapi:585d9759a8dfce73
 
 Al cambiar Dockerfile.base, actualizar también ese valor predeterminado si se va a construir localmente. El CI siempre calcula y pasa el tag correcto automáticamente.
 
