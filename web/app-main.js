@@ -60,7 +60,48 @@ function syncMiniPlayers(){
 function scheduleMiniPlayers(){if(!miniFrame)miniFrame=requestAnimationFrame(syncMiniPlayers)}
 window.addEventListener('scroll',scheduleMiniPlayers,{passive:true});window.addEventListener('resize',scheduleMiniPlayers);
 document.addEventListener('fullscreenchange',scheduleMiniPlayers);
-function stop(c){c.card.classList.remove('is-mini');c.request++;if(c.video){const v=c.video;c.video=null;v.onpause=v.onerror=v.onplaying=null;v.pause();v.removeAttribute('src');v.load();v.remove()}c.img.hidden=false;c.button.hidden=false;c.button.disabled=false;c.button.textContent='▶';c.button.setAttribute('aria-label',`Ver en vivo: ${c.name}`);scheduleMiniPlayers()}
+
+function waitForLiveIce(pc,signal){
+ return new Promise((resolve,reject)=>{
+  let timer;
+  const finish=error=>{clearTimeout(timer);pc.removeEventListener('icegatheringstatechange',changed);signal.removeEventListener('abort',aborted);error?reject(error):resolve()};
+  const changed=()=>{if(pc.iceGatheringState==='complete')finish()};
+  const aborted=()=>finish(new Error('Conexión cancelada.'));
+  pc.addEventListener('icegatheringstatechange',changed);signal.addEventListener('abort',aborted,{once:true});
+  timer=setTimeout(()=>finish(new Error('WebRTC no pudo reunir los datos de conexión.')),8000);
+  if(signal.aborted)aborted();else changed();
+ });
+}
+async function startLiveRTC(c,video,camera,request){
+ if(typeof RTCPeerConnection==='undefined')throw Error('Este navegador no admite WebRTC.');
+ const controller=new AbortController(),pc=new RTCPeerConnection({bundlePolicy:'max-bundle',iceServers:[]});
+ c.liveAbort=controller;c.rtc=pc;
+ const current=()=>c.rtc===pc&&request===c.request&&!sessionRevoked&&!document.hidden;
+ const fail=message=>{if(current()){stop(c);setStatus(message)}};
+ c.liveTimer=setTimeout(()=>fail('WebRTC no conectó. Revisa el puerto 8555 de go2rtc en tu LAN o VPN.'),25000);
+ pc.ontrack=event=>{
+  if(!current())return;
+  if(event.streams?.[0])video.srcObject=event.streams[0];
+  else{if(!video.srcObject)video.srcObject=new MediaStream();if(!video.srcObject.getTracks().includes(event.track))video.srcObject.addTrack(event.track)}
+  video.play().catch(()=>{if(current())setStatus('Pulsa reproducir para iniciar el video.')});
+ };
+ pc.onconnectionstatechange=()=>{
+  if(!current())return;
+  if(pc.connectionState==='connected'){clearTimeout(c.liveTimer);c.liveTimer=null}
+  else if(pc.connectionState==='failed'||pc.connectionState==='disconnected')fail('La conexión WebRTC se interrumpió. Pulsa play para reintentar.');
+ };
+ pc.addTransceiver('video',{direction:'recvonly'});pc.addTransceiver('audio',{direction:'recvonly'});
+ await pc.setLocalDescription(await pc.createOffer());
+ await waitForLiveIce(pc,controller.signal);
+ if(!current())return;
+ const response=await kingdomFetch('/api/live/webrtc?src='+enc(camera.stream),controller.signal,{method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({type:'offer',sdp:pc.localDescription.sdp})});
+ const answer=await response.json();
+ if(!current())return;
+ if(answer.type!=='answer'||typeof answer.sdp!=='string')throw Error('Respuesta WebRTC de go2rtc no válida.');
+ await pc.setRemoteDescription(answer);
+}
+
+function stop(c){clearTimeout(c.liveTimer);c.liveTimer=null;if(c.liveAbort){c.liveAbort.abort();c.liveAbort=null}if(c.rtc){c.rtc.ontrack=c.rtc.onconnectionstatechange=null;c.rtc.close();c.rtc=null}c.card.classList.remove('is-mini');c.request++;if(c.video){const v=c.video;c.video=null;v.onpause=v.onerror=v.onplaying=null;v.pause();if(v.srcObject){for(const track of v.srcObject.getTracks())track.stop();v.srcObject=null}v.removeAttribute('src');v.load();v.remove()}c.img.hidden=false;c.button.hidden=false;c.button.disabled=false;c.button.textContent='▶';c.button.setAttribute('aria-label',`Ver en vivo: ${c.name}`);scheduleMiniPlayers()}
 for(const camera of cfg.cameras){
  const opt=new Option(camera.name,camera.code);$('filter').add(opt);
  const card=document.createElement('article');card.className='card';
@@ -74,13 +115,14 @@ for(const camera of cfg.cameras){
   if(c.video||button.disabled)return;
   const request=++c.request;button.disabled=true;button.textContent='…';button.setAttribute('aria-label','Iniciando transmisión');
   try{
-   await kingdomFetch(`/api/cameras/${enc(camera.code)}/events?size=1`);
+   await checkSession();
    if(request!==c.request||document.hidden)return;
-   const v=document.createElement('video');v.controls=true;v.autoplay=true;v.muted=true;v.playsInline=true;v.setAttribute('aria-label',`En vivo: ${camera.name}`);v.src=`/live?src=${enc(camera.stream)}`;
+   const v=document.createElement('video');v.controls=true;v.autoplay=true;v.muted=true;v.playsInline=true;v.setAttribute('aria-label',`En vivo: ${camera.name}`);
    c.video=v;img.hidden=true;button.hidden=true;media.append(v);
    v.onplaying=scheduleMiniPlayers;
    v.onpause=()=>{if(c.video===v){stop(c);button.focus()}};
    v.onerror=()=>{if(c.video===v){stop(c);setStatus('No se pudo iniciar la transmisión.')}};
+   await startLiveRTC(c,v,camera,request);
   }catch(e){if(request===c.request){stop(c);setStatus(e.message)}}
  };
 }
