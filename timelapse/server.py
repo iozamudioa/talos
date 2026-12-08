@@ -133,6 +133,13 @@ def handler(store, cameras, device, public_origin):
                     job_id, request, cutoff = normalize(body, cameras)
                     job, created = store.create(job_id, request, cutoff)
                     return self.reply(202 if created else 200, job)
+                deletion = re.fullmatch(r"/api/timelapses/([a-f0-9]{32})/delete", path)
+                if deletion:
+                    try:
+                        deleted = store.delete(deletion[1])
+                    except RuntimeError as error:
+                        return self.reply(409, {"error": str(error)})
+                    return self.reply(200, {"deleted": True}) if deleted else self.reply(404, {"error": "Video no encontrado."})
                 match = re.fullmatch(r"/api/timelapses/([a-f0-9]{32})/retry", path)
                 if match:
                     job = store.retry(match[1])

@@ -203,6 +203,24 @@ class Store:
             connection.execute("UPDATE jobs SET state='queued',message='Reintento solicitado' WHERE id=? AND state='failed'", (job_id,))
         return self.get(job_id)
 
+    def delete(self, job_id):
+        if not ID.fullmatch(job_id):
+            return False
+        with self.lock, self.connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute("SELECT state FROM jobs WHERE id=?", (job_id,)).fetchone()
+            if not row:
+                return False
+            if row[0] == "running":
+                raise RuntimeError("Espera a que termine la generación antes de eliminar.")
+            folder = self.root / job_id
+            if folder.is_symlink() or folder.resolve().parent != self.root.resolve():
+                raise RuntimeError("Ruta del video no válida.")
+            if folder.exists():
+                shutil.rmtree(folder)
+            connection.execute("DELETE FROM jobs WHERE id=?", (job_id,))
+            return True
+
     def claim(self):
         with self.lock, self.connect() as connection:
             connection.execute("BEGIN IMMEDIATE")

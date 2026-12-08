@@ -273,7 +273,7 @@ $('filter').onchange=()=>load(true);$('date').onchange=()=>{if(!$('date').value)
 
 let timelapseSharedFile=null,timelapseShareBusy=false,timelapseShareToken=0;
 function timelapseIcon(element,label,kind){
- const paths={play:'M8 5v14l11-7z',download:'M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z',share:'M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92 1.61 0 2.92-1.31 2.92-2.92s-1.31-2.92-2.92-2.92z'};
+ const paths={delete:'M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z',play:'M8 5v14l11-7z',download:'M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z',share:'M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92 1.61 0 2.92-1.31 2.92-2.92s-1.31-2.92-2.92-2.92z'};
  element.className='timelapse-icon';element.setAttribute('aria-label',label);element.title=label;
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS('http://www.w3.org/2000/svg','path');
  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('focusable','false');path.setAttribute('d',paths[kind]);svg.append(path);element.append(svg);return element;
@@ -357,6 +357,23 @@ async function refreshTimelapses(){
     const retry=document.createElement('button');retry.type='button';retry.textContent='Reintentar';
     retry.onclick=async()=>{retry.disabled=true;try{await kingdomFetch('/api/timelapses/'+job.id+'/retry',undefined,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});await refreshTimelapses()}catch(e){$('timelapse-status').textContent=timelapseError(e);retry.disabled=false}};
     row.append(retry);
+   }
+
+   if(job.state!=='running'){
+    const remove=document.createElement('button');remove.type='button';timelapseIcon(remove,'Eliminar timelapse','delete');
+    remove.onclick=async()=>{
+     if(!window.confirm('¿Eliminar este timelapse y su archivo de video? Esta acción no se puede deshacer.'))return;
+     remove.disabled=true;
+     try{
+      await kingdomFetch('/api/timelapses/'+job.id+'/delete',undefined,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+      if($('timelapse-preview').getAttribute('src')==='/api/timelapses/'+job.id+'/video')stopTimelapsePreview();
+      if(timelapseSharedFile?.id===job.id){timelapseShareToken++;timelapseSharedFile=null;timelapseShareBusy=false}
+      $('timelapse-status').textContent='Timelapse eliminado.';await refreshTimelapses();
+     }catch(e){$('timelapse-status').textContent=e.message==='HTTP 409'?'La generación ya está en curso. Espera a que termine para eliminar.':timelapseError(e);remove.disabled=false}
+    };
+    let actions=row.querySelector('.timelapse-job-actions');
+    if(!actions){actions=document.createElement('div');actions.className='timelapse-job-actions';row.append(actions)}
+    actions.append(remove);
    }
    rows.push(row);
   }

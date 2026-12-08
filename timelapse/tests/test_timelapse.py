@@ -138,6 +138,31 @@ class JobsTest(unittest.TestCase):
         self.assertNotIn("libx264", cmd)
         self.assertIn("hwupload", cmd[cmd.index("-vf") + 1])
 
+    def test_delete_removes_files_and_record(self):
+        self.create()
+        folder = self.store.root / self.job_id
+        folder.mkdir()
+        (folder / "video.mp4").write_bytes(b"video")
+        self.store.update(self.job_id, "ready", "Video disponible", 2)
+        self.assertTrue(self.store.delete(self.job_id))
+        self.assertIsNone(self.store.get(self.job_id))
+        self.assertFalse(folder.exists())
+        self.assertFalse(self.store.delete(self.job_id))
+        self.assertTrue(self.create()[1], "deleted ranges can be generated again")
+
+    def test_delete_does_not_interrupt_worker(self):
+        self.create()
+        self.store.claim()
+        with self.assertRaises(RuntimeError):
+            self.store.delete(self.job_id)
+        self.assertEqual(self.store.get(self.job_id)["state"], "running")
+        self.assertFalse(self.store.delete("../outside"))
+
+    def test_delete_queued_job(self):
+        self.create()
+        self.assertTrue(self.store.delete(self.job_id))
+        self.assertIsNone(self.store.claim())
+
     def test_byte_ranges(self):
         self.assertEqual(byte_range(None, 100), (0, 99, False))
         self.assertEqual(byte_range("bytes=10-19", 100), (10, 19, True))
@@ -214,6 +239,11 @@ class HTTPTest(unittest.TestCase):
                 self.assertEqual(status, 200)
                 self.assertTrue(headers["Content-Disposition"].startswith("attachment"))
                 self.assertEqual(request("GET", "/api/timelapses/../../etc/passwd")[0], 404)
+                self.assertEqual(request("POST", f"/api/timelapses/{job_id}/delete", {}, {"Origin": "https://evil.example"})[0], 403)
+                self.assertEqual(request("POST", f"/api/timelapses/{job_id}/delete", {})[0], 200)
+                self.assertFalse(video.exists())
+                self.assertEqual(request("GET", f"/api/timelapses/{job_id}")[0], 404)
+
             finally:
                 server.shutdown()
                 server.server_close()
