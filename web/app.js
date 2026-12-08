@@ -4,8 +4,29 @@ function login(){const u=cfg.audienceLoginUrl;if(u){const target=new URL(u);if(t
 async function kingdomFetch(path,signal){const r=await fetch(path,{credentials:'same-origin',cache:'no-store',signal});if(r.status===401){login();throw Error('Sesión vencida')}if(r.status===403)throw Error('Acceso denegado');if(!r.ok)throw Error(`HTTP ${r.status}`);return r;}
 const photoRequests=new WeakMap();
 async function photo(path,img){const request={};photoRequests.set(img,request);try{const r=await kingdomFetch(path);if(!r.headers.get('content-type')?.startsWith('image/'))throw Error('Respuesta no es imagen');const url=URL.createObjectURL(await r.blob());if(!img.isConnected||photoRequests.get(img)!==request){URL.revokeObjectURL(url);return}if(img.src.startsWith('blob:')){URL.revokeObjectURL(img.src);urls.delete(img.src)}urls.add(url);img.src=url}catch{if(photoRequests.get(img)===request)img.alt='Captura no disponible'}}
-function stop(c){if(c.video){c.video.pause();c.video.removeAttribute('src');c.video.load();c.video.remove();c.video=null}c.img.hidden=false;c.button.textContent='Ver en vivo';}
-for(const camera of cfg.cameras){const opt=new Option(camera.name,camera.code);$('filter').add(opt);const card=document.createElement('article');card.className='card';const media=document.createElement('div');media.className='media';const img=document.createElement('img');img.alt='Última captura';media.append(img);const info=document.createElement('div');info.className='info';const name=document.createElement('strong');name.textContent=camera.name;const button=document.createElement('button');button.textContent='Ver en vivo';info.append(name,button);card.append(media,info);$('cameras').append(card);const c={img,button,video:null};cards.set(camera.code,c);button.onclick=async()=>{if(c.video){stop(c);return}try{await kingdomFetch(`/api/cameras/${enc(camera.code)}/events?size=1`);if(c.video)return;const v=document.createElement('video');v.controls=true;v.autoplay=true;v.muted=true;v.playsInline=true;v.src=`/live?src=${enc(camera.stream)}`;c.video=v;img.hidden=true;media.append(v);button.textContent='Detener';v.onerror=()=>{stop(c);$('status').textContent='No se pudo iniciar la transmisión.'}}catch(e){$('status').textContent=e.message}};}
+function stop(c){c.request++;if(c.video){const v=c.video;c.video=null;v.onpause=v.onerror=null;v.pause();v.removeAttribute('src');v.load();v.remove()}c.img.hidden=false;c.button.hidden=false;c.button.disabled=false;c.button.textContent='▶';c.button.setAttribute('aria-label',`Ver en vivo: ${c.name}`)}
+for(const camera of cfg.cameras){
+ const opt=new Option(camera.name,camera.code);$('filter').add(opt);
+ const card=document.createElement('article');card.className='card';
+ const media=document.createElement('div');media.className='media';
+ const img=document.createElement('img');img.alt=`Última captura de ${camera.name}`;
+ const name=document.createElement('strong');name.className='camera-name';name.textContent=camera.name;
+ const button=document.createElement('button');button.className='camera-play';button.type='button';button.textContent='▶';button.setAttribute('aria-label',`Ver en vivo: ${camera.name}`);
+ media.append(img,name,button);card.append(media);$('cameras').append(card);
+ const c={img,button,name:camera.name,video:null,request:0};cards.set(camera.code,c);
+ button.onclick=async()=>{
+  if(c.video||button.disabled)return;
+  const request=++c.request;button.disabled=true;button.textContent='…';button.setAttribute('aria-label','Iniciando transmisión');
+  try{
+   await kingdomFetch(`/api/cameras/${enc(camera.code)}/events?size=1`);
+   if(request!==c.request||document.hidden)return;
+   const v=document.createElement('video');v.controls=true;v.autoplay=true;v.muted=true;v.playsInline=true;v.setAttribute('aria-label',`En vivo: ${camera.name}`);v.src=`/live?src=${enc(camera.stream)}`;
+   c.video=v;img.hidden=true;button.hidden=true;media.append(v);
+   v.onpause=()=>{if(c.video===v){stop(c);button.focus()}};
+   v.onerror=()=>{if(c.video===v){stop(c);$('status').textContent='No se pudo iniciar la transmisión.'}};
+  }catch(e){if(request===c.request){stop(c);$('status').textContent=e.message}}
+ };
+}
 let gallery=[],photoIndex=0,photoFocus=null,touchStart=null,gallerySession=0,galleryLoading=false,loading=null;
 function selectedCameras(){return cfg.cameras.filter(c=>!$('filter').value||c.code===$('filter').value)}
 function hasMoreEvents(){return selectedCameras().some(c=>!pages.get(c.code)?.done)}
