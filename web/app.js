@@ -300,6 +300,7 @@ async function shareTimelapse(job){
  finally{if(token===timelapseShareToken)timelapseShareBusy=false}
 }
 
+let timelapseDeletePending=false;
 let timelapseTimer=null,timelapseListVersion=0;
 for(const camera of cfg.cameras)$('timelapse-camera').add(new Option(camera.name,camera.code));
 function timelapseCreationSpeed(fps){const label={6:'Baja',12:'Media',24:'Alta'}[fps];return label?`${label} · ${fps} fotos/s`:`${fps} fotos/s`}
@@ -337,6 +338,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)endSpeedHol
 function stopTimelapsePreview(){endSpeedHold();$('timelapse-player').hidden=true;timelapseVideo.playbackRate=1;updateTimelapseSpeed();const video=$('timelapse-preview');video.pause();video.removeAttribute('src');video.load();video.hidden=true}
 function timelapseError(e){return e.message==='HTTP 502'?'El generador todavía no está disponible. Revisa el despliegue.':e.message}
 async function refreshTimelapses(){
+ if(timelapseDeletePending)return;
  const version=++timelapseListVersion;clearTimeout(timelapseTimer);
  try{
   const response=await kingdomFetch('/api/timelapses?camera='+enc($('timelapse-camera').value)),data=await response.json();
@@ -362,15 +364,26 @@ async function refreshTimelapses(){
 
    if(job.state!=='running'){
     const remove=document.createElement('button');remove.type='button';timelapseIcon(remove,'Eliminar timelapse','delete');
-    remove.onclick=async()=>{
-     if(!window.confirm('¿Eliminar este timelapse y su archivo de video? Esta acción no se puede deshacer.'))return;
-     remove.disabled=true;
-     try{
-      await kingdomFetch('/api/timelapses/'+job.id+'/delete',undefined,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
-      if($('timelapse-preview').getAttribute('src')==='/api/timelapses/'+job.id+'/video')stopTimelapsePreview();
-      if(timelapseSharedFile?.id===job.id){timelapseShareToken++;timelapseSharedFile=null;timelapseShareBusy=false}
-      $('timelapse-status').textContent='Timelapse eliminado.';await refreshTimelapses();
-     }catch(e){$('timelapse-status').textContent=e.message==='HTTP 409'?'La generación ya está en curso. Espera a que termine para eliminar.':timelapseError(e);remove.disabled=false}
+    remove.onclick=()=>{
+     if(timelapseDeletePending)return;
+     timelapseDeletePending=true;timelapseListVersion++;clearTimeout(timelapseTimer);remove.disabled=true;
+     const panel=document.createElement('div');panel.className='timelapse-delete-confirm';panel.setAttribute('role','group');panel.setAttribute('aria-label','Confirmar eliminación');
+     const message=document.createElement('p');message.textContent='¿Eliminar este timelapse? Se borrará también el archivo de video.';
+     const buttons=document.createElement('div'),confirm=document.createElement('button'),cancel=document.createElement('button');
+     confirm.type=cancel.type='button';confirm.textContent='Eliminar';confirm.className='delete-confirm-button';cancel.textContent='Cancelar';
+     const dismiss=()=>{timelapseDeletePending=false;panel.remove();remove.disabled=false;remove.focus();timelapseTimer=setTimeout(refreshTimelapses,4000)};
+     cancel.onclick=dismiss;
+     panel.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(!cancel.disabled)dismiss()}});
+     confirm.onclick=async()=>{
+      confirm.disabled=cancel.disabled=true;confirm.textContent='Eliminando…';
+      try{
+       await kingdomFetch('/api/timelapses/'+job.id+'/delete',undefined,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+       if($('timelapse-preview').getAttribute('src')==='/api/timelapses/'+job.id+'/video')stopTimelapsePreview();
+       if(timelapseSharedFile?.id===job.id){timelapseShareToken++;timelapseSharedFile=null;timelapseShareBusy=false}
+       timelapseDeletePending=false;$('timelapse-status').textContent='Timelapse eliminado.';await refreshTimelapses();
+      }catch(e){message.textContent=e.message==='HTTP 409'?'La generación ya está en curso. Espera a que termine para eliminar.':timelapseError(e);confirm.disabled=cancel.disabled=false;confirm.textContent='Eliminar'}
+     };
+     buttons.append(cancel,confirm);panel.append(message,buttons);row.append(panel);cancel.focus();
     };
     let actions=row.querySelector('.timelapse-job-actions');
     if(!actions){actions=document.createElement('div');actions.className='timelapse-job-actions';row.append(actions)}
@@ -394,7 +407,7 @@ $('open-timelapse').onclick=async()=>{
  try{const r=await kingdomFetch('/api/timelapses/capabilities'),gpu=await r.json();if($('timelapse').open){$('generate-timelapse').disabled=!gpu.available;if(!gpu.available)$('timelapse-status').textContent=gpu.message}}catch(e){if($('timelapse').open)$('timelapse-status').textContent=timelapseError(e)}
 };
 $('close-timelapse').onclick=()=>$('timelapse').close();
-$('timelapse-camera').onchange=()=>{stopTimelapsePreview();refreshTimelapses()};
+$('timelapse-camera').onchange=()=>{timelapseDeletePending=false;stopTimelapsePreview();refreshTimelapses()};
 $('timelapse-form').onsubmit=async e=>{
  e.preventDefault();const button=$('generate-timelapse');button.disabled=true;
  try{
@@ -405,7 +418,7 @@ $('timelapse-form').onsubmit=async e=>{
   await refreshTimelapses();
  }catch(e){$('timelapse-status').textContent=timelapseError(e)}finally{button.disabled=false}
 };
-$('timelapse').addEventListener('close',()=>{timelapseShareToken++;timelapseSharedFile=null;timelapseShareBusy=false;clearTimeout(timelapseTimer);timelapseListVersion++;stopTimelapsePreview()});
+$('timelapse').addEventListener('close',()=>{timelapseDeletePending=false;timelapseShareToken++;timelapseSharedFile=null;timelapseShareBusy=false;clearTimeout(timelapseTimer);timelapseListVersion++;stopTimelapsePreview()});
 $('timelapse').addEventListener('click',e=>{if(e.target===$('timelapse')){const r=$('timelapse').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('timelapse').close()}});
 
 if(!$('date').value)$('date').value=localDate();

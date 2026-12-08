@@ -142,3 +142,9 @@
 #timelapse-preview{user-select:none;-webkit-user-select:none}
 
 #timelapse-speed{display:none}
+
+.timelapse-delete-confirm{margin-top:10px;padding:10px;border:1px solid #96565e;border-radius:8px;background:#2a1d25}
+.timelapse-delete-confirm p{margin:0 0 8px;color:#f0d6d9}
+.timelapse-delete-confirm>div{display:flex;justify-content:flex-end;gap:8px}
+.timelapse-delete-confirm button{min-height:40px;padding:6px 12px;font-size:15px}
+.timelapse-delete-confirm .delete-confirm-button{background:#84333e;border-color:#b95c69;color:#fff}
