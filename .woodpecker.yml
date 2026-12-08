@@ -7,6 +7,7 @@ steps:
       - node --check web/config.js
       - node scripts/check-security.mjs
       - node scripts/check-bootstrap.mjs
+      - node scripts/check-emissary.mjs
       - node scripts/check-live.mjs
 
   - name: test-timelapse

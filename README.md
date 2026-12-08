@@ -12,6 +12,7 @@ Nació con un «primero que jale». Ahora tiene Kingdom, WebRTC, historial, filt
 - El HTML principal y su código se solicitan después de validar; sin sesión, abre Audience.
 - Comparte la sesión de Kingdom con otras aplicaciones del reino, como Bank.
 - Emissary registra la instancia en Bastion cada 30 segundos.
+- Al recibir TERM/INT, el emissary se despide de Bastion con una baja autenticada de su instancia. Tiene 45 segundos de cortesía para no irse dejando una silla fantasma; si muere de golpe, Bastion la retira por salud/caducidad.
 - Los datos, imágenes, negociación WebRTC y timelapses siguen protegidos. Publicar el JavaScript no convierte tu cámara en una webcam comunitaria.
 
 ## Cámaras y eventos
@@ -173,7 +174,7 @@ El CI ejecuta estas comprobaciones y valida Compose. Hay **21 pruebas Python** p
 - Sin notificaciones push de Raven en esta versión.
 - Sin retención automática ni recuperación de todos los días de una caída prolongada.
 - Sin revocación instantánea de medios conectados: se verifica la sesión periódicamente y se cierra el reproductor al detectar su pérdida.
-- Bastion tiene pendientes propios: revisar el paso de / por su filtro y la renovación de DNS/conexiones al recrear upstreams. El arranque mínimo de Talos no sustituye la seguridad del gateway.
+- Bastion tiene pendientes propios: revisar el paso de / por su filtro. El arranque mínimo de Talos no sustituye la seguridad del gateway. La renovación DNS y la retirada de instancias caídas se gestionan desde Kingdom.
 - El registro debe resolver al destino correcto desde host y constructores. Si aparece el certificado del módem, no se arregla quitando TLS ni ofreciendo más papitas.
 - Los accesos directos a Talos, CCTV API y la API de go2rtc deben seguir restringidos. infra-net es una red de contenedores de confianza.
 

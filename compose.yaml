@@ -15,6 +15,7 @@ services:
   talos-emissary:
     image: curlimages/curl:8.16.0
     restart: unless-stopped
+    stop_grace_period: 45s
     depends_on:
       talos:
         condition: service_healthy
@@ -27,6 +28,15 @@ services:
       - |
         instance_id="talos-$$(cat /proc/sys/kernel/random/uuid)"
         started_at="$$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+        shutdown() {
+          trap - TERM INT
+          rm -f /tmp/registered
+          if [ -n "$${sleep_pid:-}" ]; then kill "$$sleep_pid" 2>/dev/null || true; fi
+          echo "Unregistering talos instance $$instance_id"
+          curl --fail --silent --show-error --max-time 5 --basic --user "$$BASTION_USERNAME:$$BASTION_PASSWORD" --request DELETE "$$BASTION_URL/internal/kingdom/taverns/$$instance_id" || echo "Bastion will detect this instance's absence" >&2
+          exit 0
+        }
+        trap shutdown TERM INT
         echo "Registering talos instance $$instance_id"
         while true; do
           registration="$$(printf '{"tavernId":"talos","instanceId":"%s","target":"http://talos:80","healthPath":"/health","version":"1.0.0","startedAt":"%s"}' "$$instance_id" "$$started_at")"
@@ -37,7 +47,9 @@ services:
             rm -f /tmp/registered
             echo "Talos registration failed; retrying in 30s" >&2
           fi
-          sleep 30
+          sleep 30 &
+          sleep_pid=$$!
+          wait "$$sleep_pid" || true
         done
     healthcheck:
       test: ["CMD", "/bin/sh", "-ec", "test -f /tmp/registered"]
