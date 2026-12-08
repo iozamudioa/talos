@@ -10,7 +10,7 @@ function harness(){
  let redirects=0,stopped=0,requests=0,cleared=0,status=204,pending=null;
  const context={
   cfg:{audienceLoginUrl:'https://bastion.ioza.dev/audience',returnParameter:'returnTo'},
-  $:id=>{if(!elements.has(id))elements.set(id,{open:false,textContent:'',removeAttribute(){},close(){this.open=false}});return elements.get(id)},
+  $:id=>{if(!elements.has(id))elements.set(id,{open:false,textContent:'',replaceChildren(){},removeAttribute(){},close(){this.open=false}});return elements.get(id)},
   setStatus(){},cards:new Map([['a',{img:{removeAttribute(){}},video:{}}]]),
   stop:()=>stopped++,generation:0,events:[{}],pages:new Map(),totals:new Map(),hourlyEvents:new Map(),dailyCache:new Map(),
   resetEventImages:()=>cleared++,urls:new Set(['blob:test']),URL:class extends URL{static revokeObjectURL(){}},

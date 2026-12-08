@@ -7,13 +7,13 @@ function revokeSession(){
  if(sessionRevoked)return;sessionRevoked=true;generation++;
  for(const c of cards.values()){stop(c);c.img.removeAttribute('src')}
  if($('photo').open)$('photo').close();
- events=[];pages.clear();totals.clear();hourlyEvents.clear();dailyCache.clear();resetEventImages();
+ if($('timelapse').open)$('timelapse').close();$('timelapse-jobs').replaceChildren();events=[];pages.clear();totals.clear();hourlyEvents.clear();dailyCache.clear();resetEventImages();
  for(const u of urls)URL.revokeObjectURL(u);urls.clear();$('event-total').textContent='';$('events').textContent='Sesión no disponible.';
  try{for(const key of Object.keys(localStorage))if(key.startsWith(DAILY_CACHE_PREFIX))localStorage.removeItem(key)}catch{}
 }
-async function kingdomFetch(path,signal){
+async function kingdomFetch(path,signal,options={}){
  if(sessionRevoked)throw Error('Sesión no disponible');
- const r=await fetch(path,{credentials:'same-origin',cache:'no-store',signal,headers:{Accept:path==='/api/session'?'application/json':'*/*'}});
+ const r=await fetch(path,{...options,credentials:'same-origin',cache:'no-store',signal,headers:{Accept:path==='/api/session'?'application/json':'*/*',...options.headers}});
  if(r.status===401){revokeSession();login();throw Error('Sesión vencida')}
  if(r.status===403){revokeSession();throw Error('Acceso denegado')}
  if(sessionRevoked)throw Error('Sesión no disponible');
@@ -269,7 +269,68 @@ function shiftDay(value,step){const [year,month,day]=value.split('-').map(Number
 function updateDayNavigation(){const today=localDate();$('date').max=today;if($('date').value>today)$('date').value=today;$('next-day').disabled=($('date').value||today)>=today}
 function moveDay(step){updateDayNavigation();const next=shiftDay($('date').value||localDate(),step);if(next>localDate())return;$('date').value=next;load(true)}
 $('previous-day').onclick=()=>moveDay(-1);$('next-day').onclick=()=>moveDay(1);
-$('filter').onchange=()=>load(true);$('date').onchange=()=>{if(!$('date').value)$('hour').value='';load(true)};$('hour').onchange=()=>{if($('hour').value!==''&&!$('date').value){const now=new Date();$('date').value=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`}load(true)};$('close').onclick=()=>$('photo').close();document.addEventListener('visibilitychange',()=>{if(document.hidden)for(const c of cards.values())stop(c)});window.addEventListener('pagehide',()=>{for(const c of cards.values())stop(c);for(const u of urls)URL.revokeObjectURL(u)});if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});if(!$('date').value)$('date').value=localDate();
+$('filter').onchange=()=>load(true);$('date').onchange=()=>{if(!$('date').value)$('hour').value='';load(true)};$('hour').onchange=()=>{if($('hour').value!==''&&!$('date').value){const now=new Date();$('date').value=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`}load(true)};$('close').onclick=()=>$('photo').close();document.addEventListener('visibilitychange',()=>{if(document.hidden)for(const c of cards.values())stop(c)});window.addEventListener('pagehide',()=>{for(const c of cards.values())stop(c);for(const u of urls)URL.revokeObjectURL(u)});if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
+let timelapseTimer=null,timelapseListVersion=0;
+for(const camera of cfg.cameras)$('timelapse-camera').add(new Option(camera.name,camera.code));
+function timelapseLocalValue(date){return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}T${String(date.getHours()).padStart(2,'0')}:${String(date.getMinutes()).padStart(2,'0')}`}
+function stopTimelapsePreview(){const video=$('timelapse-preview');video.pause();video.removeAttribute('src');video.load();video.hidden=true}
+function timelapseError(e){return e.message==='HTTP 502'?'El generador todavía no está disponible. Revisa el despliegue.':e.message}
+async function refreshTimelapses(){
+ const version=++timelapseListVersion;clearTimeout(timelapseTimer);
+ try{
+  const response=await kingdomFetch('/api/timelapses?camera='+enc($('timelapse-camera').value)),data=await response.json();
+  if(version!==timelapseListVersion||!$('timelapse').open||sessionRevoked)return;
+  const rows=[];
+  for(const job of data.jobs||[]){
+   if(!/^[a-f0-9]{32}$/.test(job.id))continue;
+   const row=document.createElement('article');row.className='timelapse-job';
+   const title=document.createElement('strong');title.textContent=new Date(job.start).toLocaleString('es-MX')+' → '+new Date(job.cutoff).toLocaleString('es-MX');
+   const status=document.createElement('p');status.textContent=job.message+(job.frames?' · '+job.frames+' capturas':'');
+   row.append(title,status);
+   if(job.state==='ready'){
+    const actions=document.createElement('div');actions.className='timelapse-job-actions';
+    const view=document.createElement('button');view.type='button';view.textContent='Ver';
+    view.onclick=()=>{const video=$('timelapse-preview');video.src='/api/timelapses/'+job.id+'/video';video.hidden=false;video.play().catch(()=>{})};
+    const download=document.createElement('a');download.textContent='Descargar MP4';download.href='/api/timelapses/'+job.id+'/video?download=1';download.download='';
+    actions.append(view,download);row.append(actions);
+   }else if(job.state==='failed'){
+    const retry=document.createElement('button');retry.type='button';retry.textContent='Reintentar';
+    retry.onclick=async()=>{retry.disabled=true;try{await kingdomFetch('/api/timelapses/'+job.id+'/retry',undefined,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});await refreshTimelapses()}catch(e){$('timelapse-status').textContent=timelapseError(e);retry.disabled=false}};
+    row.append(retry);
+   }
+   rows.push(row);
+  }
+  $('timelapse-jobs').replaceChildren(...rows);if(!rows.length)$('timelapse-jobs').textContent='Todavía no hay videos para esta cámara.';
+ }catch(e){if(version===timelapseListVersion&&$('timelapse').open)$('timelapse-status').textContent=timelapseError(e)}
+ if(version===timelapseListVersion&&$('timelapse').open&&!sessionRevoked)timelapseTimer=setTimeout(refreshTimelapses,4000);
+}
+$('open-timelapse').onclick=async()=>{
+ if(sessionRevoked||$('timelapse').open)return;
+ $('timelapse-camera').value=$('filter').value||cfg.cameras[0]?.code||'';
+ const day=$('date').value||localDate(),hour=$('hour').value;
+ const start=new Date(day+'T'+(hour===''?'00':String(hour).padStart(2,'0'))+':00:00'),end=new Date(start);
+ if(hour==='')end.setDate(end.getDate()+1);else end.setHours(end.getHours()+1);
+ $('timelapse-start').value=timelapseLocalValue(start);$('timelapse-end').value=timelapseLocalValue(end);
+ $('timelapse-status').textContent='Los videos de hoy incluyen las capturas disponibles al solicitarlos.';
+ $('generate-timelapse').disabled=true;$('timelapse').showModal();refreshTimelapses();
+ try{const r=await kingdomFetch('/api/timelapses/capabilities'),gpu=await r.json();if($('timelapse').open){$('generate-timelapse').disabled=!gpu.available;if(!gpu.available)$('timelapse-status').textContent=gpu.message}}catch(e){if($('timelapse').open)$('timelapse-status').textContent=timelapseError(e)}
+};
+$('close-timelapse').onclick=()=>$('timelapse').close();
+$('timelapse-camera').onchange=()=>{stopTimelapsePreview();refreshTimelapses()};
+$('timelapse-form').onsubmit=async e=>{
+ e.preventDefault();const button=$('generate-timelapse');button.disabled=true;
+ try{
+  const start=new Date($('timelapse-start').value),end=new Date($('timelapse-end').value);
+  if(!Number.isFinite(start.getTime())||!Number.isFinite(end.getTime())||start>=end)throw Error('Revisa el inicio y fin del rango.');
+  const response=await kingdomFetch('/api/timelapses',undefined,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({camera:$('timelapse-camera').value,start:start.toISOString(),end:end.toISOString(),fps:Number($('timelapse-fps').value)})});
+  const job=await response.json();$('timelapse-status').textContent=job.state==='ready'?'Ese video ya existe. Puedes verlo o descargarlo.':'Trabajo guardado. Puedes cerrar esta ventana mientras se genera.';
+  await refreshTimelapses();
+ }catch(e){$('timelapse-status').textContent=timelapseError(e)}finally{button.disabled=false}
+};
+$('timelapse').addEventListener('close',()=>{clearTimeout(timelapseTimer);timelapseListVersion++;stopTimelapsePreview()});
+$('timelapse').addEventListener('click',e=>{if(e.target===$('timelapse')){const r=$('timelapse').getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)$('timelapse').close()}});
+
+if(!$('date').value)$('date').value=localDate();
 checkSession().then(()=>load(true)).catch(e=>setStatus(e.message));
 setInterval(()=>{if(!document.hidden)checkSession().catch(e=>setStatus(e.message))},60000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkSession().catch(e=>setStatus(e.message))});

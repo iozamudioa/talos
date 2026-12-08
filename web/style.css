@@ -101,3 +101,18 @@
  .bar #filter,.bar #hour{grid-row:3;width:100%;max-width:100%;justify-self:stretch;height:44px;min-height:44px;padding:6px 10px;font-size:16px;background:#202d3b;border:1px solid #405166;border-radius:8px}
  .bar #filter{grid-column:1}.bar #hour{grid-column:2}
 }
+
+.timelapse-launch{display:flex;justify-content:flex-end;margin-top:10px}
+#timelapse{width:min(620px,calc(100% - 24px));max-width:calc(100% - 24px);max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);padding:16px;border-radius:14px;overflow:auto}
+.timelapse-header{display:flex;align-items:center;justify-content:space-between;gap:12px}.timelapse-header h2{margin:0}
+#timelapse-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
+#timelapse-form label{display:flex;flex-direction:column;gap:4px;min-width:0}
+#timelapse-form input,#timelapse-form select{width:100%;min-width:0;font-size:16px}
+#generate-timelapse{grid-column:1 / -1}
+#timelapse-status{color:#a4b0bf;font-size:15px}
+#timelapse-preview{display:block;width:100%;max-height:40vh;max-height:40dvh}
+#timelapse-preview[hidden]{display:none}
+.timelapse-job{border:1px solid #2b3744;background:#10151c;border-radius:10px;padding:12px;margin-top:10px}
+.timelapse-job strong{font-size:15px}.timelapse-job p{font-size:14px;color:#a4b0bf;overflow-wrap:anywhere}
+.timelapse-job-actions{display:flex;align-items:center;gap:14px}.timelapse-job-actions a{color:#8bcbb7}
+@media(max-width:400px){#timelapse-form{grid-template-columns:1fr}}

@@ -6,6 +6,12 @@ steps:
       - node --check web/config.js
       - node scripts/check-security.mjs
 
+  - name: test-timelapse
+    image: python:3.12-slim-bookworm
+    commands:
+      - cd timelapse
+      - python -m unittest discover -s tests -v
+
   - name: validate-compose
     image: docker:cli
     environment:
@@ -13,6 +19,7 @@ steps:
       GO2RTC_UPSTREAM: http://go2rtc:1984
       BASTION_PASSWORD: ci-validation-only
       TALOS_IMAGE: talos:ci-validation
+      TALOS_TIMELAPSE_IMAGE: talos-timelapse:ci-validation
     commands:
       - docker compose -f compose.yaml config --quiet
       - docker compose -f compose.deploy.yaml config --quiet
@@ -30,6 +37,8 @@ steps:
       - echo "$NEXUS_PASSWORD" | docker login registry.ioza.dev -u "$NEXUS_USERNAME" --password-stdin
       - docker build -t registry.ioza.dev/kingdom/talos:${CI_COMMIT_SHA} .
       - docker push registry.ioza.dev/kingdom/talos:${CI_COMMIT_SHA}
+      - docker build -t registry.ioza.dev/kingdom/talos-timelapse:${CI_COMMIT_SHA} timelapse
+      - docker push registry.ioza.dev/kingdom/talos-timelapse:${CI_COMMIT_SHA}
 
   - name: deploy-talos
     image: docker:cli
@@ -48,11 +57,12 @@ steps:
       - cp compose.deploy.yaml /home/iozamudioa/docker/talos/compose.yml
       - cd /home/iozamudioa/docker/talos
       - export TALOS_IMAGE=registry.ioza.dev/kingdom/talos:${CI_COMMIT_SHA}
+      - export TALOS_TIMELAPSE_IMAGE=registry.ioza.dev/kingdom/talos-timelapse:${CI_COMMIT_SHA}
       - docker compose -f compose.yml -p talos config --quiet
-      - docker compose -f compose.yml -p talos pull talos talos-emissary
-      - docker compose -f compose.yml -p talos up -d --force-recreate --wait --wait-timeout 180 talos talos-emissary
+      - docker compose -f compose.yml -p talos pull talos talos-emissary talos-timelapse
+      - docker compose -f compose.yml -p talos up -d --force-recreate --wait --wait-timeout 180 talos talos-emissary talos-timelapse
       - docker compose -f compose.yml -p talos exec -T talos nginx -t
-      - docker compose -f compose.yml -p talos ps talos talos-emissary
+      - docker compose -f compose.yml -p talos ps talos talos-emissary talos-timelapse
 
 when:
   - event: [push, manual]

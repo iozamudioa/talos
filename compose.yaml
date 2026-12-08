@@ -48,6 +48,28 @@ services:
     networks:
       - infra-net
 
+  talos-timelapse:
+    build: ./timelapse
+    restart: unless-stopped
+    environment:
+      CCTV_UPSTREAM: ${CCTV_UPSTREAM:?set CCTV_UPSTREAM}
+      TIMELAPSE_DIR: /data/timelapses
+      TIMELAPSE_CAMERAS: ${TIMELAPSE_CAMERAS:-saloncito}
+      VAAPI_DEVICE: /dev/dri/renderD128
+      LIBVA_DRIVER_NAME: radeonsi
+      PUBLIC_ORIGIN: https://talos.ioza.dev
+    devices:
+      - ${AMD_RENDER_DEVICE:-/dev/dri/renderD128}:/dev/dri/renderD128
+    volumes:
+      - ${TALOS_DATA_DIR:-/home/iozamudioa/docker/talos/data}:/data
+    networks: [infra-net]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
 networks:
   infra-net:
     external: true
