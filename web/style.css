@@ -132,3 +132,11 @@
 .timelapse-job-actions .timelapse-icon{display:grid;place-items:center;width:40px;height:40px;padding:0;border:1px solid #405166;border-radius:8px;background:#263443;color:#edf4f8;text-decoration:none}
 .timelapse-icon svg{width:22px;height:22px;fill:currentColor}
 @media(max-width:600px){#timelapse-form input,#timelapse-form select{font-size:16px;height:40px;min-height:40px}.timelapse-job-actions .timelapse-icon{width:44px;height:44px}}
+
+#timelapse-player{position:relative;margin:10px 0}
+#timelapse-player[hidden]{display:none}
+#timelapse-speed{position:absolute;top:8px;right:8px;z-index:2;min-width:44px;min-height:44px;padding:4px 10px;border:1px solid #ffffff55;border-radius:8px;background:#10151cdd;color:#fff;font:16px system-ui,sans-serif}
+#timelapse-speed[aria-pressed="true"]{border-color:#8bcbb7;color:#8bcbb7}
+.speed-hold-label{display:none;position:absolute;top:10px;left:50%;transform:translateX(-50%);padding:5px 12px;border-radius:20px;background:#10151cdd;color:#fff;pointer-events:none;font:16px system-ui,sans-serif}
+.speed-hold .speed-hold-label{display:block}
+#timelapse-preview{user-select:none;-webkit-user-select:none}

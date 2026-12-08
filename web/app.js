@@ -303,7 +303,37 @@ async function shareTimelapse(job){
 let timelapseTimer=null,timelapseListVersion=0;
 for(const camera of cfg.cameras)$('timelapse-camera').add(new Option(camera.name,camera.code));
 function timelapseLocalValue(date){return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}T${String(date.getHours()).padStart(2,'0')}:${String(date.getMinutes()).padStart(2,'0')}`}
-function stopTimelapsePreview(){const video=$('timelapse-preview');video.pause();video.removeAttribute('src');video.load();video.hidden=true}
+
+const timelapseVideo=$('timelapse-preview');
+let speedHoldTimer=null,speedHoldActive=false,speedBeforeHold=1,speedTouchStart=null,speedSuppressClickUntil=0;
+function updateTimelapseSpeed(){const speed=timelapseVideo.playbackRate;$('timelapse-speed').textContent=speed+'×';$('timelapse-speed').setAttribute('aria-pressed',String(speed===2));$('timelapse-speed').setAttribute('aria-label',speed===2?'Velocidad 2×. Cambiar a 1×':'Cambiar a velocidad 2×')}
+function endSpeedHold(){clearTimeout(speedHoldTimer);speedHoldTimer=null;speedTouchStart=null;if(speedHoldActive){speedHoldActive=false;timelapseVideo.playbackRate=speedBeforeHold;$('timelapse-player').classList.remove('speed-hold');updateTimelapseSpeed()}}
+$('timelapse-speed').onclick=()=>{endSpeedHold();timelapseVideo.playbackRate=timelapseVideo.playbackRate===2?1:2;updateTimelapseSpeed()};
+timelapseVideo.addEventListener('ratechange',updateTimelapseSpeed);
+timelapseVideo.addEventListener('touchstart',e=>{
+ endSpeedHold();
+ if(e.touches.length!==1||timelapseVideo.paused||timelapseVideo.ended)return;
+ const touch=e.touches[0],rect=timelapseVideo.getBoundingClientRect();
+ if(touch.clientY>=rect.bottom-48)return;
+ speedTouchStart={x:touch.clientX,y:touch.clientY};
+ speedHoldTimer=setTimeout(()=>{
+  if(!speedTouchStart||timelapseVideo.paused||timelapseVideo.ended)return;
+  speedBeforeHold=timelapseVideo.playbackRate;speedHoldActive=true;timelapseVideo.playbackRate=2;
+  $('timelapse-player').classList.add('speed-hold');updateTimelapseSpeed();
+ },350);
+},{passive:true});
+timelapseVideo.addEventListener('touchmove',e=>{if(!speedTouchStart)return;if(e.touches.length!==1||Math.hypot(e.touches[0].clientX-speedTouchStart.x,e.touches[0].clientY-speedTouchStart.y)>12)endSpeedHold()},{passive:true});
+timelapseVideo.addEventListener('touchend',e=>{if(speedHoldActive){e.preventDefault();speedSuppressClickUntil=Date.now()+500}endSpeedHold()},{passive:false});
+timelapseVideo.addEventListener('touchcancel',endSpeedHold,{passive:true});
+document.addEventListener('touchend',endSpeedHold,{passive:true});
+document.addEventListener('touchcancel',endSpeedHold,{passive:true});
+timelapseVideo.addEventListener('contextmenu',e=>{if(speedHoldActive||speedHoldTimer!==null)e.preventDefault()});
+timelapseVideo.addEventListener('click',e=>{if(Date.now()<speedSuppressClickUntil){e.preventDefault();e.stopPropagation()}},true);
+timelapseVideo.addEventListener('pause',endSpeedHold);timelapseVideo.addEventListener('ended',endSpeedHold);
+window.addEventListener('pagehide',endSpeedHold);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)endSpeedHold()});
+
+function stopTimelapsePreview(){endSpeedHold();$('timelapse-player').hidden=true;timelapseVideo.playbackRate=1;updateTimelapseSpeed();const video=$('timelapse-preview');video.pause();video.removeAttribute('src');video.load();video.hidden=true}
 function timelapseError(e){return e.message==='HTTP 502'?'El generador todavía no está disponible. Revisa el despliegue.':e.message}
 async function refreshTimelapses(){
  const version=++timelapseListVersion;clearTimeout(timelapseTimer);
@@ -320,7 +350,7 @@ async function refreshTimelapses(){
    if(job.state==='ready'){
     const actions=document.createElement('div');actions.className='timelapse-job-actions';
     const view=document.createElement('button');view.type='button';timelapseIcon(view,'Ver video','play');
-    view.onclick=()=>{$('timelapse-options').open=false;const video=$('timelapse-preview');video.src='/api/timelapses/'+job.id+'/video';video.hidden=false;video.play().catch(()=>{})};
+    view.onclick=()=>{$('timelapse-options').open=false;const video=$('timelapse-preview');video.src='/api/timelapses/'+job.id+'/video';video.hidden=false;$('timelapse-player').hidden=false;video.play().catch(()=>{})};
     const download=document.createElement('a');timelapseIcon(download,'Descargar video','download');download.href='/api/timelapses/'+job.id+'/video?download=1';download.download='';
     const share=document.createElement('button');share.type='button';timelapseIcon(share,'Compartir video','share');share.onclick=()=>shareTimelapse(job);actions.append(view,download,share);row.append(actions);
    }else if(job.state==='failed'){
