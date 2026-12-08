@@ -29,7 +29,7 @@ services:
         started_at="$$(date -u +%Y-%m-%dT%H:%M:%SZ)"
         echo "Registering talos instance $$instance_id"
         while true; do
-          registration="$$(printf '{"tavernId":"talos","instanceId":"%s","target":"http://talos:80","healthPath":"/health","version":"0.2.0","startedAt":"%s"}' "$$instance_id" "$$started_at")"
+          registration="$$(printf '{"tavernId":"talos","instanceId":"%s","target":"http://talos:80","healthPath":"/health","version":"1.0.0","startedAt":"%s"}' "$$instance_id" "$$started_at")"
           if curl --fail --silent --show-error --max-time 10 --retry 2 --retry-delay 2 --basic --user "$$BASTION_USERNAME:$$BASTION_PASSWORD" --header 'Content-Type: application/json' --data "$$registration" "$$BASTION_URL/internal/kingdom/taverns"; then
             touch /tmp/registered
             echo "Talos instance $$instance_id registered in Bastion"
