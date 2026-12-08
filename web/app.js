@@ -244,7 +244,27 @@ $('events').addEventListener('touchcancel',()=>gridTouch=null);
 $('events').addEventListener('touchend',e=>{if(!gridTouch||!e.changedTouches.length)return;const dx=e.changedTouches[0].clientX-gridTouch.x,dy=e.changedTouches[0].clientY-gridTouch.y;gridTouch=null;if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5){suppressGridClickUntil=Date.now()+500;moveGrid(dx<0?1:-1)}},{passive:true});
 $('events').addEventListener('click',e=>{if(Date.now()<suppressGridClickUntil){e.preventDefault();e.stopPropagation()}},true);
 function load(reset=false){updateDayNavigation();if(!reset&&loading)return loading;const request=loadPage(reset);loading=request;const clear=()=>{if(loading===request){loading=null;gridFetching=false;gridControls()}};request.then(clear,clear);return request}
-async function loadPage(reset=false){const g=reset?++generation:generation;gridFetching=true;if(reset){gridPage=0;gridMoving=false;if($('photo').open)$('photo').close();pages.clear();totals.clear();hourlyEvents.clear();events=[];resetEventImages();for(const camera of cfg.cameras)photo(`/api/cameras/${enc(camera.code)}/latest`,cards.get(camera.code).img)}updateEventTotal();gridControls();const selected=selectedCameras(),date=$('date').value,hour=$('hour').value;if(hour!=='')setStatus('Buscando eventos de esta hora…');const results=await Promise.allSettled(selected.map(async camera=>{const p=pages.get(camera.code)||{page:0,done:false};if(p.done)return null;const data=await eventPage(camera,p.page,g,date,hour);return {camera,p,data}}));if(g!==generation)return false;for(const r of results)if(r.status==='fulfilled'&&r.value){const {camera,p,data}=r.value;totals.set(camera.code,data.totalElements);pages.set(camera.code,{page:p.page+1,done:!data.hasNext});for(const e of data.content)if(!events.some(x=>x.camera.code===camera.code&&x.imageId===e.imageId))events.push({...e,camera})}updateEventTotal();render();const errors=results.filter(r=>r.status==='rejected');setStatus(errors.length?errors.map(r=>r.reason.message).join(' · '):'Actividad actualizada · '+new Date().toLocaleTimeString('es-MX'),errors.length===0);gridControls();return errors.length===0;}
+function eventDate(value){const d=new Date(value);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
+async function latestEventDate(cameras,g){
+ const results=await Promise.all(cameras.map(camera=>apiEventPage(camera,0,'')));
+ if(g!==generation)return null;
+ const latest=results.flatMap(data=>data.content).reduce((current,e)=>!current||Date.parse(e.createdAt)>Date.parse(current.createdAt)?e:current,null);
+ return latest?eventDate(latest.createdAt):null;
+}
+async function loadPage(reset=false,allowFallback=true){const g=reset?++generation:generation;gridFetching=true;if(reset){gridPage=0;gridMoving=false;if($('photo').open)$('photo').close();pages.clear();totals.clear();hourlyEvents.clear();events=[];resetEventImages();for(const camera of cfg.cameras)photo(`/api/cameras/${enc(camera.code)}/latest`,cards.get(camera.code).img)}updateEventTotal();gridControls();const selected=selectedCameras(),date=$('date').value,hour=$('hour').value;if(hour!=='')setStatus('Buscando eventos de esta hora…');const results=await Promise.allSettled(selected.map(async camera=>{const p=pages.get(camera.code)||{page:0,done:false};if(p.done)return null;const data=await eventPage(camera,p.page,g,date,hour);return {camera,p,data}}));if(g!==generation)return false;for(const r of results)if(r.status==='fulfilled'&&r.value){const {camera,p,data}=r.value;totals.set(camera.code,data.totalElements);pages.set(camera.code,{page:p.page+1,done:!data.hasNext});for(const e of data.content)if(!events.some(x=>x.camera.code===camera.code&&x.imageId===e.imageId))events.push({...e,camera})}const errors=results.filter(r=>r.status==='rejected');
+if(reset&&allowFallback&&date&&hour===''&&!errors.length&&selected.length&&selected.every(c=>totals.get(c.code)===0)){
+ try{
+  setStatus('Sin eventos en este día. Buscando el último evento…');
+  const latest=await latestEventDate(selected,g);if(g!==generation)return false;
+  if(latest&&latest!==date&&latest<=localDate()){
+   $('date').value=latest;updateDayNavigation();
+   const nextGeneration=generation+1,ok=await loadPage(true,false);
+   if(ok&&generation===nextGeneration)setStatus(`Sin eventos el ${date}. Mostrando el último día con actividad: ${latest}.`);
+   return ok;
+  }
+ }catch(e){if(g!==generation)return false;updateEventTotal();render();setStatus(e.message);gridControls();return false}
+}
+updateEventTotal();render();setStatus(errors.length?errors.map(r=>r.reason.message).join(' · '):'Actividad actualizada · '+new Date().toLocaleTimeString('es-MX'),errors.length===0);gridControls();return errors.length===0;}
 function shiftDay(value,step){const [year,month,day]=value.split('-').map(Number),date=new Date(0);date.setUTCHours(12,0,0,0);date.setUTCFullYear(year,month-1,day+step);return `${String(date.getUTCFullYear()).padStart(4,'0')}-${String(date.getUTCMonth()+1).padStart(2,'0')}-${String(date.getUTCDate()).padStart(2,'0')}`}
 function updateDayNavigation(){const today=localDate();$('date').max=today;if($('date').value>today)$('date').value=today;$('next-day').disabled=($('date').value||today)>=today}
 function moveDay(step){updateDayNavigation();const next=shiftDay($('date').value||localDate(),step);if(next>localDate())return;$('date').value=next;load(true)}
