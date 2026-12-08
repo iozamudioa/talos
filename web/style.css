@@ -2,7 +2,24 @@
 
 .media img[hidden]{display:none}
 
-#photo{width:min(1100px,96vw);max-width:96vw;padding:16px;border-radius:14px}#photo .photo-header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}#photo h2{margin:0 0 4px}#photo time,#photo-count{color:#a4b0bf}#photo-count{margin:4px 0 12px}.photo-stage{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:10px;touch-action:pan-y pinch-zoom}#photo img{width:100%;min-width:0;min-height:120px;max-width:100%;height:min(65vh,700px);object-fit:contain;margin:0}.photo-stage button{min-height:48px;padding:8px}button:focus-visible{outline:3px solid #8bcbb7;outline-offset:3px}@media(max-width:520px){#photo{padding:10px}.photo-stage{grid-template-columns:36px minmax(0,1fr) 36px;gap:4px}#photo img{height:55vh}}
+#photo{width:min(1100px,96vw);max-width:96vw;padding:16px;border-radius:14px}#photo .photo-header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}#photo h2{margin:0 0 4px}#photo time,#photo-count{color:#a4b0bf}#photo-count{margin:4px 0 12px}.photo-stage{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;gap:10px;touch-action:pan-y pinch-zoom}#photo img{width:100%;min-width:0;min-height:120px;max-width:100%;height:min(65vh,700px);object-fit:contain;margin:0}.photo-stage button{min-height:48px;padding:8px}button:focus-visible{outline:3px solid #8bcbb7;outline-offset:3px}@media(max-width:600px){
+ #photo{width:calc(100% - 20px);max-width:calc(100% - 20px);height:auto;max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);padding:12px;margin:auto;overflow:auto}
+ #photo .photo-header{gap:10px;margin-bottom:10px}
+ #photo .photo-header>div{min-width:0;overflow-wrap:anywhere}
+ #photo h2{font-size:20px}
+ #photo time,#photo-count{font-size:15px}
+ #photo-count{margin:4px 0 0}
+ #photo #close{flex-shrink:0;min-height:44px;padding:8px 12px}
+ #photo .photo-stage{grid-template-columns:1fr 1fr;gap:10px;align-items:center}
+ #photo img{grid-column:1 / -1;grid-row:1;width:100%;height:auto;min-height:0;max-height:calc(100vh - 210px);max-height:calc(100dvh - 210px);object-fit:contain}
+ #photo #previous{grid-column:1;grid-row:2;justify-self:end}
+ #photo #next{grid-column:2;grid-row:2;justify-self:start}
+ #photo .photo-stage button{width:56px;min-height:44px}
+}
+@media(max-height:500px) and (orientation:landscape){
+ #photo{max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);overflow:auto}
+ #photo img{height:auto;min-height:0;max-height:55vh;max-height:55dvh}
+}
 
 .card .media{position:relative;display:block}
 .camera-name{position:absolute;top:12px;right:12px;z-index:2;max-width:calc(100% - 24px);padding:5px 12px;border-radius:8px;background:#0b1016c9;color:#edf4f8;overflow-wrap:anywhere;pointer-events:none;text-shadow:0 1px 3px #000}
