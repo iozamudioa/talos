@@ -156,7 +156,10 @@ async function apiEventPage(camera,page,date){
  return data;
 }
 async function dailyEventPage(camera,page,date){
- if(!date)return apiEventPage(camera,page,date);
+ if(!date||date>=localDate()){
+  if(date){const key=DAILY_CACHE_PREFIX+JSON.stringify([camera.code,date,cfg.pageSize]);dailyCache.delete(key);try{localStorage.removeItem(key)}catch{}}
+  return apiEventPage(camera,page,date);
+ }
  const {key,entry}=dayCacheEntry(camera,date);
  if(Object.hasOwn(entry.pages,page))return entry.pages[page];
  if(entry.pending.has(page))return entry.pending.get(page);
@@ -167,11 +170,12 @@ function matchesHour(event,hour){return new Date(event.createdAt).getHours()===N
 async function eventPage(camera,page,g,date,hour){
  const request=async page=>{const data=await dailyEventPage(camera,page,date);if(g!==generation)throw Error('Consulta reemplazada');return data};
  if(hour==='')return request(page);
- let filtered=hourlyEvents.get(camera.code);
+ const cacheable=!!date&&date<localDate();
+ let filtered=cacheable?hourlyEvents.get(camera.code):null;
  if(!filtered){
   filtered=[];const ids=new Set();let next=0,data;
   do{data=await request(next++);for(const event of data.content)if(matchesHour(event,hour)&&!ids.has(event.imageId)){ids.add(event.imageId);filtered.push(event)}}while(data.hasNext);
-  filtered.sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt));hourlyEvents.set(camera.code,filtered);
+  filtered.sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt));if(cacheable)hourlyEvents.set(camera.code,filtered);
  }
  const start=page*cfg.pageSize;return {content:filtered.slice(start,start+cfg.pageSize),totalElements:filtered.length,hasNext:start+cfg.pageSize<filtered.length};
 }
