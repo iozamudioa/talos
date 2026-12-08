@@ -10,3 +10,5 @@
 .camera-play:hover{background:#263443ee}.camera-play[hidden]{display:none}
 
 .date-navigation{display:flex;align-items:center;gap:6px;max-width:100%}.date-navigation button{min-width:40px;min-height:44px}.date-navigation input{min-width:0}@media(max-width:420px){.date-navigation{width:100%}.date-navigation input{flex:1}}
+
+#events{touch-action:pan-y pinch-zoom}.grid-pagination{display:flex;align-items:center;justify-content:center;gap:18px;margin:20px 0}.grid-pagination button{min-width:48px;min-height:44px}#grid-page{min-width:130px;text-align:center;color:#a4b0bf}@media(hover:none) and (pointer:coarse){.grid-pagination button{display:none}}
