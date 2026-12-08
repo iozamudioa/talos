@@ -1,15 +1,37 @@
 const cfg=window.TALOS, $=id=>document.getElementById(id), enc=encodeURIComponent;
 let generation=0, pages=new Map(), totals=new Map(), hourlyEvents=new Map(), events=[], urls=new Set(), cards=new Map();
 function setStatus(message,quiet=false){$('status').textContent=message;$('status').classList.toggle('status-quiet',quiet)}
-function login(){const u=cfg.audienceLoginUrl;if(u){const target=new URL(u);if(target.protocol!=='https:')throw Error('Audience debe usar HTTPS');if(cfg.returnParameter)target.searchParams.set(cfg.returnParameter,location.href);location.assign(target)}else setStatus('Sesión vencida. Configura Audience o vuelve a entrar por Bastion.');}
-async function kingdomFetch(path,signal){const r=await fetch(path,{credentials:'same-origin',cache:'no-store',signal});if(r.status===401){login();throw Error('Sesión vencida')}if(r.status===403)throw Error('Acceso denegado');if(!r.ok)throw Error(`HTTP ${r.status}`);return r;}
+let sessionRevoked=false,authenticationRedirectStarted=false;
+function login(){if(authenticationRedirectStarted)return;authenticationRedirectStarted=true;const u=cfg.audienceLoginUrl;if(u){const target=new URL(u);if(target.protocol!=='https:')throw Error('Audience debe usar HTTPS');if(cfg.returnParameter)target.searchParams.set(cfg.returnParameter,location.href);location.assign(target)}else setStatus('Sesión vencida. Configura Audience o vuelve a entrar por Bastion.');}
+function revokeSession(){
+ if(sessionRevoked)return;sessionRevoked=true;generation++;
+ for(const c of cards.values()){stop(c);c.img.removeAttribute('src')}
+ if($('photo').open)$('photo').close();
+ events=[];pages.clear();totals.clear();hourlyEvents.clear();dailyCache.clear();resetEventImages();
+ for(const u of urls)URL.revokeObjectURL(u);urls.clear();$('event-total').textContent='';$('events').textContent='Sesión no disponible.';
+ try{for(const key of Object.keys(localStorage))if(key.startsWith(DAILY_CACHE_PREFIX))localStorage.removeItem(key)}catch{}
+}
+async function kingdomFetch(path,signal){
+ if(sessionRevoked)throw Error('Sesión no disponible');
+ const r=await fetch(path,{credentials:'same-origin',cache:'no-store',signal,headers:{Accept:path==='/api/session'?'application/json':'*/*'}});
+ if(r.status===401){revokeSession();login();throw Error('Sesión vencida')}
+ if(r.status===403){revokeSession();throw Error('Acceso denegado')}
+ if(sessionRevoked)throw Error('Sesión no disponible');
+ if(!r.ok)throw Error(`HTTP ${r.status}`);return r;
+}
+let sessionCheck=null;
+function checkSession(){
+ if(sessionCheck)return sessionCheck;
+ const request=kingdomFetch('/api/session').then(r=>{if(r.status!==204)throw Error('Respuesta de sesión inesperada')});
+ sessionCheck=request;const clear=()=>{if(sessionCheck===request)sessionCheck=null};request.then(clear,clear);return request;
+}
 const photoRequests=new WeakMap(),imageCache=new Map(),eventRows=new Map();
 function resetEventImages(){for(const entry of imageCache.values())if(entry.url){URL.revokeObjectURL(entry.url);urls.delete(entry.url)}imageCache.clear();eventRows.clear();$('events').replaceChildren()}
 function eventImage(path){
  let entry=imageCache.get(path);
  if(!entry){
   entry={url:null,promise:null};imageCache.set(path,entry);
-  entry.promise=(async()=>{try{const r=await kingdomFetch(path);if(!r.headers.get('content-type')?.startsWith('image/'))throw Error('Respuesta no es imagen');entry.blob=await r.blob();const url=URL.createObjectURL(entry.blob);if(imageCache.get(path)!==entry){URL.revokeObjectURL(url);throw Error('Imagen descartada')}entry.url=url;urls.add(url);return url}catch(e){if(imageCache.get(path)===entry)imageCache.delete(path);throw e}})();
+  entry.promise=(async()=>{try{const r=await kingdomFetch(path);if(!r.headers.get('content-type')?.startsWith('image/'))throw Error('Respuesta no es imagen');entry.blob=await r.blob();const url=URL.createObjectURL(entry.blob);if(sessionRevoked||imageCache.get(path)!==entry){URL.revokeObjectURL(url);throw Error('Imagen descartada')}entry.url=url;urls.add(url);return url}catch(e){if(imageCache.get(path)===entry)imageCache.delete(path);throw e}})();
  }
  return entry.promise;
 }
@@ -20,7 +42,7 @@ async function photo(path,img){
   let url;
   if(cached)url=await eventImage(path);
   else{const r=await kingdomFetch(path);if(!r.headers.get('content-type')?.startsWith('image/'))throw Error('Respuesta no es imagen');url=URL.createObjectURL(await r.blob())}
-  if(!img.isConnected||photoRequests.get(img)!==request){if(!cached)URL.revokeObjectURL(url);return}
+  if(sessionRevoked||!img.isConnected||photoRequests.get(img)!==request){if(!cached)URL.revokeObjectURL(url);return}
   if(img.src.startsWith('blob:')&&img.dataset.eventImage!=='true'){URL.revokeObjectURL(img.src);urls.delete(img.src)}
   img.dataset.eventImage=String(cached);urls.add(url);img.src=url;
  }catch{if(photoRequests.get(img)===request)img.alt='Captura no disponible'}
@@ -87,7 +109,7 @@ function saveDayCache(key,entry){
 async function apiEventPage(camera,page,date){
  const q=new URLSearchParams({page,size:cfg.pageSize});if(date)q.set('date',date);
  const r=await kingdomFetch(`/api/cameras/${enc(camera.code)}/events?${q}`),data=await r.json();
- if(!validEventPage(data))throw Error('Contrato de eventos inesperado');
+ if(sessionRevoked)throw Error('Sesión no disponible');if(!validEventPage(data))throw Error('Contrato de eventos inesperado');
  return data;
 }
 async function dailyEventPage(camera,page,date){
@@ -227,4 +249,8 @@ function shiftDay(value,step){const [year,month,day]=value.split('-').map(Number
 function updateDayNavigation(){const today=localDate();$('date').max=today;if($('date').value>today)$('date').value=today;$('next-day').disabled=($('date').value||today)>=today}
 function moveDay(step){updateDayNavigation();const next=shiftDay($('date').value||localDate(),step);if(next>localDate())return;$('date').value=next;load(true)}
 $('previous-day').onclick=()=>moveDay(-1);$('next-day').onclick=()=>moveDay(1);
-$('filter').onchange=()=>load(true);$('date').onchange=()=>{if(!$('date').value)$('hour').value='';load(true)};$('hour').onchange=()=>{if($('hour').value!==''&&!$('date').value){const now=new Date();$('date').value=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`}load(true)};$('close').onclick=()=>$('photo').close();document.addEventListener('visibilitychange',()=>{if(document.hidden)for(const c of cards.values())stop(c)});window.addEventListener('pagehide',()=>{for(const c of cards.values())stop(c);for(const u of urls)URL.revokeObjectURL(u)});if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});if(!$('date').value)$('date').value=localDate();load(true);
+$('filter').onchange=()=>load(true);$('date').onchange=()=>{if(!$('date').value)$('hour').value='';load(true)};$('hour').onchange=()=>{if($('hour').value!==''&&!$('date').value){const now=new Date();$('date').value=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`}load(true)};$('close').onclick=()=>$('photo').close();document.addEventListener('visibilitychange',()=>{if(document.hidden)for(const c of cards.values())stop(c)});window.addEventListener('pagehide',()=>{for(const c of cards.values())stop(c);for(const u of urls)URL.revokeObjectURL(u)});if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});if(!$('date').value)$('date').value=localDate();
+checkSession().then(()=>load(true)).catch(e=>setStatus(e.message));
+setInterval(()=>{if(!document.hidden)checkSession().catch(e=>setStatus(e.message))},60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkSession().catch(e=>setStatus(e.message))});
+

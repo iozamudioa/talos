@@ -7,11 +7,47 @@ services:
       GO2RTC_UPSTREAM: ${GO2RTC_UPSTREAM:?set GO2RTC_UPSTREAM}
     networks: [infra-net]
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/health || exit 1"]
       interval: 10s
       timeout: 3s
       retries: 6
       start_period: 10s
+  talos-emissary:
+    image: curlimages/curl:8.16.0
+    restart: unless-stopped
+    depends_on:
+      talos:
+        condition: service_healthy
+    environment:
+      BASTION_URL: http://bastion:8080
+      BASTION_USERNAME: tavern
+      BASTION_PASSWORD: ${BASTION_PASSWORD:?Set BASTION_PASSWORD in the deployment .env}
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        instance_id="talos-$$(cat /proc/sys/kernel/random/uuid)"
+        started_at="$$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+        echo "Registering talos instance $$instance_id"
+        while true; do
+          registration="$$(printf '{"tavernId":"talos","instanceId":"%s","target":"http://talos:80","healthPath":"/health","version":"0.2.0","startedAt":"%s"}' "$$instance_id" "$$started_at")"
+          if curl --fail --silent --show-error --max-time 10 --retry 2 --retry-delay 2 --basic --user "$$BASTION_USERNAME:$$BASTION_PASSWORD" --header 'Content-Type: application/json' --data "$$registration" "$$BASTION_URL/internal/kingdom/taverns"; then
+            touch /tmp/registered
+            echo "Talos instance $$instance_id registered in Bastion"
+          else
+            rm -f /tmp/registered
+            echo "Talos registration failed; retrying in 30s" >&2
+          fi
+          sleep 30
+        done
+    healthcheck:
+      test: ["CMD", "/bin/sh", "-ec", "test -f /tmp/registered"]
+      interval: 10s
+      timeout: 3s
+      retries: 9
+      start_period: 10s
+    networks:
+      - infra-net
+
 networks:
   infra-net:
     external: true

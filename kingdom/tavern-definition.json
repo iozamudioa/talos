@@ -1,0 +1,14 @@
+{
+  "tavernId": "talos",
+  "domain": "talos.ioza.dev",
+  "domainPath": "/**",
+  "context": "/talos",
+  "allowedAccess": [
+    "KNIGHT"
+  ],
+  "capabilities": [
+    "ui"
+  ],
+  "publicPaths": [],
+  "enabled": true
+}

@@ -4,6 +4,18 @@ steps:
     commands:
       - node --check web/app.js
       - node --check web/config.js
+      - node scripts/check-security.mjs
+
+  - name: validate-compose
+    image: docker:cli
+    environment:
+      CCTV_UPSTREAM: http://cctv-api:8080
+      GO2RTC_UPSTREAM: http://go2rtc:1984
+      BASTION_PASSWORD: ci-validation-only
+      TALOS_IMAGE: talos:ci-validation
+    commands:
+      - docker compose -f compose.yaml config --quiet
+      - docker compose -f compose.deploy.yaml config --quiet
 
   - name: publish-talos
     image: docker:cli
@@ -32,14 +44,15 @@ steps:
     commands:
       - test -s /home/iozamudioa/docker/talos/.env
       - echo "$NEXUS_PASSWORD" | docker login registry.ioza.dev -u "$NEXUS_USERNAME" --password-stdin
+      - cp kingdom/tavern-definition.json /home/iozamudioa/docker/talos/tavern-definition.json
       - cp compose.deploy.yaml /home/iozamudioa/docker/talos/compose.yml
       - cd /home/iozamudioa/docker/talos
       - export TALOS_IMAGE=registry.ioza.dev/kingdom/talos:${CI_COMMIT_SHA}
       - docker compose -f compose.yml -p talos config --quiet
-      - docker compose -f compose.yml -p talos pull talos
-      - docker compose -f compose.yml -p talos up -d --force-recreate --no-deps --wait --wait-timeout 90 talos
+      - docker compose -f compose.yml -p talos pull talos talos-emissary
+      - docker compose -f compose.yml -p talos up -d --force-recreate --wait --wait-timeout 180 talos talos-emissary
       - docker compose -f compose.yml -p talos exec -T talos nginx -t
-      - docker compose -f compose.yml -p talos ps talos
+      - docker compose -f compose.yml -p talos ps talos talos-emissary
 
 when:
   - event: [push, manual]
