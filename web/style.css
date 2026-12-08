@@ -65,3 +65,19 @@
  .photo-actions{gap:8px;margin-top:10px}
  .photo-actions button{min-height:44px;padding:8px 14px;font-size:16px}
 }
+
+#photo .photo-frame{position:relative;grid-column:2;grid-row:1;min-width:0;line-height:0}
+#photo .photo-frame img{height:auto;min-height:0;max-height:65vh;max-height:65dvh}
+#photo .photo-frame .photo-actions{position:absolute;right:8px;bottom:8px;display:flex;gap:6px;margin:0;padding:0;z-index:2;line-height:normal}
+#photo .photo-frame .photo-actions button{display:grid;place-items:center;width:44px;height:44px;min-height:44px;padding:0;border:1px solid #ffffff55;border-radius:50%;background:#10151cd9;color:#fff;box-shadow:0 2px 8px #0007}
+.photo-actions svg{display:block;fill:currentColor}
+#photo .photo-frame .photo-actions button:hover{background:#263443}
+@media(max-width:600px){
+ .bar{column-gap:8px;row-gap:6px}
+ .bar #filter,.bar #hour{width:auto;max-width:100%;justify-self:start;height:44px;min-height:44px;font-size:16px;padding:6px 26px 6px 10px}
+ .bar .date-navigation{width:auto;max-width:100%;justify-self:start;gap:4px}
+ .bar .date-navigation input{width:142px;max-width:calc(100vw - 120px);flex:0 1 142px;height:44px;min-height:44px;padding:6px 8px;font-size:16px}
+ .bar .date-navigation button{width:40px;height:44px;min-width:40px;min-height:44px;padding:6px}
+ #photo .photo-frame{grid-column:1 / -1;grid-row:1}
+ #photo .photo-frame img{max-height:48vh;max-height:48dvh}
+}
