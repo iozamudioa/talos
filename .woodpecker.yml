@@ -1,0 +1,46 @@
+steps:
+  - name: check-javascript
+    image: node:22-alpine
+    commands:
+      - node --check web/app.js
+      - node --check web/config.js
+
+  - name: publish-talos
+    image: docker:cli
+    environment:
+      NEXUS_USERNAME:
+        from_secret: nexus_username
+      NEXUS_PASSWORD:
+        from_secret: nexus_password
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    commands:
+      - echo "$NEXUS_PASSWORD" | docker login registry.ioza.dev -u "$NEXUS_USERNAME" --password-stdin
+      - docker build -t registry.ioza.dev/kingdom/talos:${CI_COMMIT_SHA} .
+      - docker push registry.ioza.dev/kingdom/talos:${CI_COMMIT_SHA}
+
+  - name: deploy-talos
+    image: docker:cli
+    environment:
+      NEXUS_USERNAME:
+        from_secret: nexus_username
+      NEXUS_PASSWORD:
+        from_secret: nexus_password
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /home/iozamudioa/docker/talos:/home/iozamudioa/docker/talos
+    commands:
+      - test -s /home/iozamudioa/docker/talos/.env
+      - echo "$NEXUS_PASSWORD" | docker login registry.ioza.dev -u "$NEXUS_USERNAME" --password-stdin
+      - cp compose.deploy.yaml /home/iozamudioa/docker/talos/compose.yml
+      - cd /home/iozamudioa/docker/talos
+      - export TALOS_IMAGE=registry.ioza.dev/kingdom/talos:${CI_COMMIT_SHA}
+      - docker compose -f compose.yml -p talos config --quiet
+      - docker compose -f compose.yml -p talos pull talos
+      - docker compose -f compose.yml -p talos up -d --force-recreate --no-deps --wait --wait-timeout 90 talos
+      - docker compose -f compose.yml -p talos exec -T talos nginx -t
+      - docker compose -f compose.yml -p talos ps talos
+
+when:
+  - event: [push, manual]
+    branch: main
