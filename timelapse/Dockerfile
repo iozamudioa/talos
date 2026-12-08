@@ -1,7 +1,4 @@
-FROM python:3.12-slim-bookworm
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg mesa-va-drivers vainfo ca-certificates \
-    && rm -rf /var/lib/apt/lists/*
-WORKDIR /app
+ARG TIMELAPSE_BASE=registry.ioza.dev/ci/talos-vaapi:23c481b313ded53e
+FROM ${TIMELAPSE_BASE}
 COPY core.py server.py ./
-ENV PYTHONUNBUFFERED=1 LIBVA_DRIVER_NAME=radeonsi VAAPI_DEVICE=/dev/dri/renderD128
 CMD ["python", "server.py"]

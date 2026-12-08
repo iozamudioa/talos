@@ -37,7 +37,18 @@ steps:
       - echo "$NEXUS_PASSWORD" | docker login registry.ioza.dev -u "$NEXUS_USERNAME" --password-stdin
       - docker build -t registry.ioza.dev/kingdom/talos:${CI_COMMIT_SHA} .
       - docker push registry.ioza.dev/kingdom/talos:${CI_COMMIT_SHA}
-      - docker build -t registry.ioza.dev/kingdom/talos-timelapse:${CI_COMMIT_SHA} timelapse
+      - |
+        base_hash="$$(sha256sum timelapse/Dockerfile.base | cut -c1-16)"
+        base_image="registry.ioza.dev/ci/talos-vaapi:$$base_hash"
+        if docker manifest inspect "$$base_image" >/dev/null 2>&1; then
+          echo "Reusing timelapse base $$base_image"
+          docker pull "$$base_image"
+        else
+          echo "Building timelapse base $$base_image"
+          docker build -f timelapse/Dockerfile.base -t "$$base_image" timelapse
+          docker push "$$base_image"
+        fi
+        docker build --build-arg TIMELAPSE_BASE="$$base_image" -t registry.ioza.dev/kingdom/talos-timelapse:${CI_COMMIT_SHA} timelapse
       - docker push registry.ioza.dev/kingdom/talos-timelapse:${CI_COMMIT_SHA}
 
   - name: deploy-talos
