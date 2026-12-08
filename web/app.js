@@ -2,8 +2,28 @@ const cfg=window.TALOS, $=id=>document.getElementById(id), enc=encodeURIComponen
 let generation=0, pages=new Map(), totals=new Map(), hourlyEvents=new Map(), events=[], urls=new Set(), cards=new Map();
 function login(){const u=cfg.audienceLoginUrl;if(u){const target=new URL(u);if(target.protocol!=='https:')throw Error('Audience debe usar HTTPS');if(cfg.returnParameter)target.searchParams.set(cfg.returnParameter,location.href);location.assign(target)}else $('status').textContent='Sesión vencida. Configura Audience o vuelve a entrar por Bastion.';}
 async function kingdomFetch(path,signal){const r=await fetch(path,{credentials:'same-origin',cache:'no-store',signal});if(r.status===401){login();throw Error('Sesión vencida')}if(r.status===403)throw Error('Acceso denegado');if(!r.ok)throw Error(`HTTP ${r.status}`);return r;}
-const photoRequests=new WeakMap();
-async function photo(path,img){const request={};photoRequests.set(img,request);try{const r=await kingdomFetch(path);if(!r.headers.get('content-type')?.startsWith('image/'))throw Error('Respuesta no es imagen');const url=URL.createObjectURL(await r.blob());if(!img.isConnected||photoRequests.get(img)!==request){URL.revokeObjectURL(url);return}if(img.src.startsWith('blob:')){URL.revokeObjectURL(img.src);urls.delete(img.src)}urls.add(url);img.src=url}catch{if(photoRequests.get(img)===request)img.alt='Captura no disponible'}}
+const photoRequests=new WeakMap(),imageCache=new Map(),eventRows=new Map();
+function resetEventImages(){for(const entry of imageCache.values())if(entry.url){URL.revokeObjectURL(entry.url);urls.delete(entry.url)}imageCache.clear();eventRows.clear();$('events').replaceChildren()}
+function eventImage(path){
+ let entry=imageCache.get(path);
+ if(!entry){
+  entry={url:null,promise:null};imageCache.set(path,entry);
+  entry.promise=(async()=>{try{const r=await kingdomFetch(path);if(!r.headers.get('content-type')?.startsWith('image/'))throw Error('Respuesta no es imagen');const url=URL.createObjectURL(await r.blob());if(imageCache.get(path)!==entry){URL.revokeObjectURL(url);throw Error('Imagen descartada')}entry.url=url;urls.add(url);return url}catch(e){if(imageCache.get(path)===entry)imageCache.delete(path);throw e}})();
+ }
+ return entry.promise;
+}
+async function photo(path,img){
+ const request={};photoRequests.set(img,request);
+ try{
+  const cached=path.startsWith('/api/images/');
+  let url;
+  if(cached)url=await eventImage(path);
+  else{const r=await kingdomFetch(path);if(!r.headers.get('content-type')?.startsWith('image/'))throw Error('Respuesta no es imagen');url=URL.createObjectURL(await r.blob())}
+  if(!img.isConnected||photoRequests.get(img)!==request){if(!cached)URL.revokeObjectURL(url);return}
+  if(img.src.startsWith('blob:')&&img.dataset.eventImage!=='true'){URL.revokeObjectURL(img.src);urls.delete(img.src)}
+  img.dataset.eventImage=String(cached);urls.add(url);img.src=url;
+ }catch{if(photoRequests.get(img)===request)img.alt='Captura no disponible'}
+}
 function stop(c){c.request++;if(c.video){const v=c.video;c.video=null;v.onpause=v.onerror=null;v.pause();v.removeAttribute('src');v.load();v.remove()}c.img.hidden=false;c.button.hidden=false;c.button.disabled=false;c.button.textContent='▶';c.button.setAttribute('aria-label',`Ver en vivo: ${c.name}`)}
 for(const camera of cfg.cameras){
  const opt=new Option(camera.name,camera.code);$('filter').add(opt);
@@ -44,7 +64,7 @@ async function eventPage(camera,page,g,date,hour){
 function selectedCameras(){return cfg.cameras.filter(c=>!$('filter').value||c.code===$('filter').value)}
 function hasMoreEvents(){return selectedCameras().some(c=>!pages.get(c.code)?.done)}
 function galleryControls(message=''){const more=hasMoreEvents(),selected=selectedCameras(),total=selected.every(c=>totals.has(c.code))?selected.reduce((sum,c)=>sum+totals.get(c.code),0):null;$('previous').disabled=galleryLoading||photoIndex===0;$('next').disabled=galleryLoading||(photoIndex===gallery.length-1&&!more);$('photo-count').textContent=message||`${photoIndex+1} / ${total===null?'…':total.toLocaleString('es-MX')} eventos${!more?' · Fin de eventos':''}`}
-function clearPhoto(){const img=$('photo-image');photoRequests.delete(img);if(img.src.startsWith('blob:')){URL.revokeObjectURL(img.src);urls.delete(img.src)}img.removeAttribute('src')}
+function clearPhoto(){const img=$('photo-image');photoRequests.delete(img);if(img.src.startsWith('blob:')&&img.dataset.eventImage!=='true'){URL.revokeObjectURL(img.src);urls.delete(img.src)}img.removeAttribute('src')}
 function showPhoto(){clearPhoto();const e=gallery[photoIndex];if(!e)return;const date=new Date(e.createdAt);$('photo-title').textContent=e.camera.name;$('photo-time').textContent=date.toLocaleString('es-MX');$('photo-time').dateTime=date.toISOString();galleryControls();$('photo-image').alt=`Captura de ${e.camera.name} · ${date.toLocaleString('es-MX')}`;photo(`/api/images/${enc(e.imageId)}`,$('photo-image'))}
 function openPhoto(event){gallerySession++;galleryLoading=false;gallery=[...events];photoIndex=gallery.indexOf(event);photoFocus=document.activeElement;showPhoto();$('photo').showModal()}
 async function movePhoto(step){
@@ -72,7 +92,22 @@ $('photo').addEventListener('close',()=>{gallerySession++;galleryLoading=false;c
 $('photo-stage').addEventListener('touchstart',e=>{touchStart=e.touches.length===1?{x:e.touches[0].clientX,y:e.touches[0].clientY}:null},{passive:true});
 $('photo-stage').addEventListener('touchend',e=>{if(!touchStart)return;const dx=e.changedTouches[0].clientX-touchStart.x,dy=e.changedTouches[0].clientY-touchStart.y;touchStart=null;if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.5)movePhoto(dx<0?1:-1)},{passive:true});
 $('photo-stage').addEventListener('touchcancel',()=>touchStart=null);
-function render(){for(const img of $('events').querySelectorAll('img'))if(img.src.startsWith('blob:')){URL.revokeObjectURL(img.src);urls.delete(img.src)}$('events').replaceChildren();events.sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt));for(const e of events){const row=document.createElement('article');row.className='event';const b=document.createElement('button');const img=document.createElement('img');img.alt='Captura';b.append(img);const info=document.createElement('div');const title=document.createElement('strong');title.textContent=e.camera.name;const time=document.createElement('time');time.textContent=new Date(e.createdAt).toLocaleString('es-MX');info.append(title,time);row.append(b,info);$('events').append(row);const path=`/api/images/${enc(e.imageId)}`;photo(path,img);b.onclick=()=>openPhoto(e)}if(!events.length)$('events').textContent='Sin capturas disponibles.';}
+function render(){
+ events.sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt));
+ if(!events.length){$('events').textContent='Sin capturas disponibles.';return}
+ if(!eventRows.size)$('events').replaceChildren();
+ for(const e of events){
+  const key=JSON.stringify([e.camera.code,e.imageId]);let row=eventRows.get(key);
+  if(!row){
+   row=document.createElement('article');row.className='event';
+   const button=document.createElement('button'),img=document.createElement('img');img.alt='Captura';button.append(img);
+   const info=document.createElement('div'),title=document.createElement('strong'),time=document.createElement('time');
+   title.textContent=e.camera.name;time.textContent=new Date(e.createdAt).toLocaleString('es-MX');info.append(title,time);row.append(button,info);
+   eventRows.set(key,row);$('events').append(row);photo(`/api/images/${enc(e.imageId)}`,img);button.onclick=()=>openPhoto(e);
+  }
+  $('events').append(row);
+ }
+}
 function load(reset=false){if(!reset&&loading)return loading;const request=loadPage(reset);loading=request;const clear=()=>{if(loading===request)loading=null};request.then(clear,clear);return request}
-async function loadPage(reset=false){const g=reset?++generation:generation;$('more').disabled=true;if(reset){if($('photo').open)$('photo').close();pages.clear();totals.clear();hourlyEvents.clear();events=[];for(const camera of cfg.cameras)photo(`/api/cameras/${enc(camera.code)}/latest`,cards.get(camera.code).img)}const selected=selectedCameras(),date=$('date').value,hour=$('hour').value;if(hour!=='')$('status').textContent='Buscando eventos de esta hora…';const results=await Promise.allSettled(selected.map(async camera=>{const p=pages.get(camera.code)||{page:0,done:false};if(p.done)return null;const data=await eventPage(camera,p.page,g,date,hour);return {camera,p,data}}));if(g!==generation)return false;for(const r of results)if(r.status==='fulfilled'&&r.value){const {camera,p,data}=r.value;totals.set(camera.code,data.totalElements);pages.set(camera.code,{page:p.page+1,done:!data.hasNext});for(const e of data.content)if(!events.some(x=>x.camera.code===camera.code&&x.imageId===e.imageId))events.push({...e,camera})}render();const errors=results.filter(r=>r.status==='rejected');$('status').textContent=errors.length?errors.map(r=>r.reason.message).join(' · '):'Actividad actualizada · '+new Date().toLocaleTimeString('es-MX');$('more').disabled=selected.every(c=>pages.get(c.code)?.done);return errors.length===0;}
+async function loadPage(reset=false){const g=reset?++generation:generation;$('more').disabled=true;if(reset){if($('photo').open)$('photo').close();pages.clear();totals.clear();hourlyEvents.clear();events=[];resetEventImages();for(const camera of cfg.cameras)photo(`/api/cameras/${enc(camera.code)}/latest`,cards.get(camera.code).img)}const selected=selectedCameras(),date=$('date').value,hour=$('hour').value;if(hour!=='')$('status').textContent='Buscando eventos de esta hora…';const results=await Promise.allSettled(selected.map(async camera=>{const p=pages.get(camera.code)||{page:0,done:false};if(p.done)return null;const data=await eventPage(camera,p.page,g,date,hour);return {camera,p,data}}));if(g!==generation)return false;for(const r of results)if(r.status==='fulfilled'&&r.value){const {camera,p,data}=r.value;totals.set(camera.code,data.totalElements);pages.set(camera.code,{page:p.page+1,done:!data.hasNext});for(const e of data.content)if(!events.some(x=>x.camera.code===camera.code&&x.imageId===e.imageId))events.push({...e,camera})}render();const errors=results.filter(r=>r.status==='rejected');$('status').textContent=errors.length?errors.map(r=>r.reason.message).join(' · '):'Actividad actualizada · '+new Date().toLocaleTimeString('es-MX');$('more').disabled=selected.every(c=>pages.get(c.code)?.done);return errors.length===0;}
 $('filter').onchange=()=>load(true);$('date').onchange=()=>{if(!$('date').value)$('hour').value='';load(true)};$('hour').onchange=()=>{if($('hour').value!==''&&!$('date').value){const now=new Date();$('date').value=`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`}load(true)};$('more').onclick=()=>load();$('close').onclick=()=>$('photo').close();document.addEventListener('visibilitychange',()=>{if(document.hidden)for(const c of cards.values())stop(c)});window.addEventListener('pagehide',()=>{for(const c of cards.values())stop(c);for(const u of urls)URL.revokeObjectURL(u)});if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});load(true);
