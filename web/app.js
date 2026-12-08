@@ -49,9 +49,44 @@ for(const camera of cfg.cameras){
 }
 let gallery=[],photoIndex=0,photoFocus=null,touchStart=null,gallerySession=0,galleryLoading=false,loading=null;
 for(let hour=0;hour<24;hour++){const label=String(hour).padStart(2,'0');$('hour').add(new Option(`${label}:00–${label}:59`,String(hour)))}
+const dailyCache=new Map(),DAILY_CACHE_PREFIX='talos:event-pages:v1:',DAILY_CACHE_LIMIT=7;
+function validEventPage(data){return !!data&&Array.isArray(data.content)&&Number.isSafeInteger(data.totalElements)&&data.totalElements>=0&&typeof data.hasNext==='boolean'&&data.content.every(e=>e&&typeof e.imageId==='string'&&Number.isFinite(Date.parse(e.createdAt)))}
+function localDate(){const now=new Date();return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`}
+function dayCacheEntry(camera,date){
+ const key=DAILY_CACHE_PREFIX+JSON.stringify([camera.code,date,cfg.pageSize]),now=Date.now(),ttl=date>=localDate()?5*60*1000:Infinity;
+ let entry=dailyCache.get(key);
+ if(!entry){try{const saved=JSON.parse(localStorage.getItem(key));if(saved&&Number.isFinite(saved.savedAt)&&saved.savedAt<=now&&saved.pages&&typeof saved.pages==='object'&&Object.entries(saved.pages).every(([page,data])=>/^\d+$/.test(page)&&validEventPage(data)))entry={...saved,pending:new Map()}}catch{}}
+ if(!entry||now-entry.savedAt>=ttl)entry={savedAt:now,pages:{},pending:new Map()};
+ dailyCache.delete(key);dailyCache.set(key,entry);while(dailyCache.size>DAILY_CACHE_LIMIT)dailyCache.delete(dailyCache.keys().next().value);
+ return {key,entry};
+}
+function saveDayCache(key,entry){
+ if(dailyCache.get(key)!==entry)return;
+ try{
+  const stored=[];for(let i=0;i<localStorage.length;i++){const name=localStorage.key(i);if(name?.startsWith(DAILY_CACHE_PREFIX)&&name!==key){let savedAt=0;try{savedAt=JSON.parse(localStorage.getItem(name))?.savedAt||0}catch{}stored.push({name,savedAt})}}
+  stored.sort((a,b)=>a.savedAt-b.savedAt);
+  while(stored.length>DAILY_CACHE_LIMIT-1)localStorage.removeItem(stored.shift().name);
+  const value=JSON.stringify({savedAt:entry.savedAt,pages:entry.pages});
+  for(;;){try{localStorage.setItem(key,value);break}catch{if(!stored.length)break;localStorage.removeItem(stored.shift().name)}}
+ }catch{}
+}
+async function apiEventPage(camera,page,date){
+ const q=new URLSearchParams({page,size:cfg.pageSize});if(date)q.set('date',date);
+ const r=await kingdomFetch(`/api/cameras/${enc(camera.code)}/events?${q}`),data=await r.json();
+ if(!validEventPage(data))throw Error('Contrato de eventos inesperado');
+ return data;
+}
+async function dailyEventPage(camera,page,date){
+ if(!date)return apiEventPage(camera,page,date);
+ const {key,entry}=dayCacheEntry(camera,date);
+ if(Object.hasOwn(entry.pages,page))return entry.pages[page];
+ if(entry.pending.has(page))return entry.pending.get(page);
+ const request=(async()=>{try{const data=await apiEventPage(camera,page,date);entry.pages[page]=data;saveDayCache(key,entry);return data}finally{entry.pending.delete(page)}})();
+ entry.pending.set(page,request);return request;
+}
 function matchesHour(event,hour){return new Date(event.createdAt).getHours()===Number(hour)}
 async function eventPage(camera,page,g,date,hour){
- const request=async page=>{const q=new URLSearchParams({page,size:cfg.pageSize});if(date)q.set('date',date);const r=await kingdomFetch(`/api/cameras/${enc(camera.code)}/events?${q}`);const data=await r.json();if(g!==generation)throw Error('Consulta reemplazada');if(!Array.isArray(data.content)||!Number.isSafeInteger(data.totalElements)||data.totalElements<0||typeof data.hasNext!=='boolean')throw Error('Contrato de eventos inesperado');return data};
+ const request=async page=>{const data=await dailyEventPage(camera,page,date);if(g!==generation)throw Error('Consulta reemplazada');return data};
  if(hour==='')return request(page);
  let filtered=hourlyEvents.get(camera.code);
  if(!filtered){
