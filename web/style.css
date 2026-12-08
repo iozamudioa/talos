@@ -178,3 +178,5 @@ main>h1{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hi
 #talos-about .talos-about-secret{color:#8bcbb7;padding-top:12px;border-top:1px solid #2b3744}
 #talos-about a{font-size:14px;color:#8bcbb7}
 @media(max-width:600px){#talos-about{padding:18px}#talos-about h2{font-size:24px}}
+
+#photo #close,#close-timelapse,#close-talos-about{display:grid;place-items:center;flex-shrink:0;width:40px;height:40px;min-width:40px;min-height:40px;padding:0;font:28px system-ui,sans-serif}
