@@ -9,7 +9,7 @@ function eventImage(path){
  let entry=imageCache.get(path);
  if(!entry){
   entry={url:null,promise:null};imageCache.set(path,entry);
-  entry.promise=(async()=>{try{const r=await kingdomFetch(path);if(!r.headers.get('content-type')?.startsWith('image/'))throw Error('Respuesta no es imagen');const url=URL.createObjectURL(await r.blob());if(imageCache.get(path)!==entry){URL.revokeObjectURL(url);throw Error('Imagen descartada')}entry.url=url;urls.add(url);return url}catch(e){if(imageCache.get(path)===entry)imageCache.delete(path);throw e}})();
+  entry.promise=(async()=>{try{const r=await kingdomFetch(path);if(!r.headers.get('content-type')?.startsWith('image/'))throw Error('Respuesta no es imagen');entry.blob=await r.blob();const url=URL.createObjectURL(entry.blob);if(imageCache.get(path)!==entry){URL.revokeObjectURL(url);throw Error('Imagen descartada')}entry.url=url;urls.add(url);return url}catch(e){if(imageCache.get(path)===entry)imageCache.delete(path);throw e}})();
  }
  return entry.promise;
 }
@@ -101,8 +101,28 @@ function selectedCameras(){return cfg.cameras.filter(c=>!$('filter').value||c.co
 function hasMoreEvents(){return selectedCameras().some(c=>!pages.get(c.code)?.done)}
 function updateEventTotal(){const selected=selectedCameras();$('event-total').textContent=selected.every(c=>totals.has(c.code))?`· ${selected.reduce((sum,c)=>sum+totals.get(c.code),0).toLocaleString('es-MX')} eventos`:'· Consultando…'}
 function galleryControls(message=''){const more=hasMoreEvents(),selected=selectedCameras(),total=selected.every(c=>totals.has(c.code))?selected.reduce((sum,c)=>sum+totals.get(c.code),0):null;$('previous').disabled=galleryLoading||photoIndex===0;$('next').disabled=galleryLoading||(photoIndex===gallery.length-1&&!more);$('photo-count').textContent=message||`${photoIndex+1} / ${total===null?'…':total.toLocaleString('es-MX')} eventos${!more?' · Fin de eventos':''}`}
-function clearPhoto(){const img=$('photo-image');photoRequests.delete(img);if(img.src.startsWith('blob:')&&img.dataset.eventImage!=='true'){URL.revokeObjectURL(img.src);urls.delete(img.src)}img.removeAttribute('src')}
-function showPhoto(){clearPhoto();const e=gallery[photoIndex];if(!e)return;const date=new Date(e.createdAt);$('photo-title').textContent=e.camera.name;$('photo-time').textContent=date.toLocaleString('es-MX');$('photo-time').dateTime=date.toISOString();galleryControls();$('photo-image').alt=`Captura de ${e.camera.name} · ${date.toLocaleString('es-MX')}`;photo(`/api/images/${enc(e.imageId)}`,$('photo-image'))}
+let preparedPhoto=null,photoActionToken=0;
+function photoFilename(e,type){const ext=type==='image/png'?'png':type==='image/webp'?'webp':'jpg';return `talos-${String(e.camera.code).replace(/[^a-zA-Z0-9_-]/g,'_')}-${e.createdAt.replace(/[^0-9TZ]/g,'-')}.${ext}`}
+async function preparePhotoActions(e){
+ const token=++photoActionToken;preparedPhoto=null;$('share-photo').disabled=$('save-photo').disabled=true;$('photo-action-status').textContent='';
+ try{
+  const path=`/api/images/${enc(e.imageId)}`,url=await eventImage(path);if(token!==photoActionToken)return;
+  const blob=imageCache.get(path)?.blob;if(!blob)return;
+  const file=new File([blob],photoFilename(e,blob.type),{type:blob.type});
+  preparedPhoto={file,url,title:`${e.camera.name} · ${new Date(e.createdAt).toLocaleString('es-MX')}`};
+  $('save-photo').disabled=false;$('share-photo').disabled=false;
+ }catch{if(token===photoActionToken)$('photo-action-status').textContent='No se pudo preparar la imagen.'}
+}
+function savePhoto(){if(!preparedPhoto)return;const link=document.createElement('a');link.href=preparedPhoto.url;link.download=preparedPhoto.file.name;document.body.append(link);link.click();link.remove()}
+$('save-photo').onclick=()=>savePhoto();
+$('share-photo').onclick=async()=>{
+ const current=preparedPhoto;if(!current)return;
+ if(!navigator.share||!navigator.canShare?.({files:[current.file]})){$('photo-action-status').textContent='Tu navegador no permite compartir archivos. Usa Guardar.';return}
+ const token=photoActionToken;
+ try{await navigator.share({files:[current.file],title:current.title})}catch(e){if(e.name!=='AbortError'&&token===photoActionToken)$('photo-action-status').textContent='No se pudo compartir. Puedes usar Guardar.'}
+};
+function clearPhoto(){photoActionToken++;preparedPhoto=null;$('share-photo').disabled=$('save-photo').disabled=true;const img=$('photo-image');photoRequests.delete(img);if(img.src.startsWith('blob:')&&img.dataset.eventImage!=='true'){URL.revokeObjectURL(img.src);urls.delete(img.src)}img.removeAttribute('src')}
+function showPhoto(){clearPhoto();const e=gallery[photoIndex];if(!e)return;const date=new Date(e.createdAt);$('photo-title').textContent=e.camera.name;$('photo-time').textContent=date.toLocaleString('es-MX');$('photo-time').dateTime=date.toISOString();galleryControls();$('photo-image').alt=`Captura de ${e.camera.name} · ${date.toLocaleString('es-MX')}`;photo(`/api/images/${enc(e.imageId)}`,$('photo-image'));preparePhotoActions(e)}
 function openPhoto(event){gallerySession++;galleryLoading=false;gallery=[...events];photoIndex=gallery.indexOf(event);photoFocus=document.activeElement;showPhoto();$('photo').showModal()}
 async function movePhoto(step){
  if(galleryLoading)return;
