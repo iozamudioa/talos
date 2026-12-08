@@ -116,3 +116,19 @@
 .timelapse-job strong{font-size:15px}.timelapse-job p{font-size:14px;color:#a4b0bf;overflow-wrap:anywhere}
 .timelapse-job-actions{display:flex;align-items:center;gap:14px}.timelapse-job-actions a{color:#8bcbb7}
 @media(max-width:400px){#timelapse-form{grid-template-columns:1fr}}
+
+#timelapse{padding:12px}
+#timelapse-options{margin-top:10px;border:1px solid #2b3744;border-radius:8px;padding:8px 10px}
+#timelapse-options summary{cursor:pointer;color:#a4b0bf;font-size:16px}
+#timelapse-form{gap:8px;margin-top:10px}
+#timelapse-form label{font-size:14px;gap:3px}
+#timelapse-form input,#timelapse-form select{height:38px;min-height:38px;padding:5px 8px;font-size:14px}
+#generate-timelapse{min-height:40px;padding:6px 10px;font-size:16px}
+#timelapse-status{font-size:13px;margin:8px 0}
+#timelapse h3{font-size:17px;margin:12px 0 8px}
+.timelapse-job{padding:10px;margin-top:8px}
+.timelapse-job p{margin:6px 0;font-size:13px}
+.timelapse-job-actions{justify-content:flex-end;gap:6px}
+.timelapse-job-actions .timelapse-icon{display:grid;place-items:center;width:40px;height:40px;padding:0;border:1px solid #405166;border-radius:8px;background:#263443;color:#edf4f8;text-decoration:none}
+.timelapse-icon svg{width:22px;height:22px;fill:currentColor}
+@media(max-width:600px){#timelapse-form input,#timelapse-form select{font-size:16px;height:40px;min-height:40px}.timelapse-job-actions .timelapse-icon{width:44px;height:44px}}
