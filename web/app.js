@@ -136,7 +136,20 @@ $('share-photo').onclick=async()=>{
 };
 function clearPhoto(){photoActionToken++;preparedPhoto=null;$('share-photo').disabled=$('save-photo').disabled=true;const img=$('photo-image');photoRequests.delete(img);if(img.src.startsWith('blob:')&&img.dataset.eventImage!=='true'){URL.revokeObjectURL(img.src);urls.delete(img.src)}img.removeAttribute('src')}
 function showPhoto(){clearPhoto();const e=gallery[photoIndex];if(!e)return;const date=new Date(e.createdAt);$('photo-title').textContent=e.camera.name;$('photo-time').textContent=date.toLocaleString('es-MX');$('photo-time').dateTime=date.toISOString();galleryControls();$('photo-image').alt=`Captura de ${e.camera.name} · ${date.toLocaleString('es-MX')}`;photo(`/api/images/${enc(e.imageId)}`,$('photo-image'));preparePhotoActions(e)}
-function openPhoto(event){gallerySession++;galleryLoading=false;gallery=[...events];photoIndex=gallery.indexOf(event);photoFocus=document.activeElement;showPhoto();$('photo').showModal()}
+let photoHistoryId=null,photoBackPending=false,photoHistorySequence=0,backdropPointer=null;
+function outsidePhoto(e){const r=$('photo').getBoundingClientRect();return e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom}
+$('photo').addEventListener('pointerdown',e=>{backdropPointer=e.target===$('photo')&&outsidePhoto(e)?e.pointerId:null});
+$('photo').addEventListener('pointercancel',()=>backdropPointer=null);
+$('photo').addEventListener('click',e=>{const dismiss=backdropPointer!==null&&e.target===$('photo')&&outsidePhoto(e);backdropPointer=null;if(dismiss)$('photo').close()});
+window.addEventListener('popstate',e=>{
+ photoBackPending=false;
+ if($('photo').open&&e.state?.talosPhoto!==photoHistoryId)$('photo').close();
+});
+function registerPhotoHistory(){
+ const id=`talos-photo-${Date.now()}-${++photoHistorySequence}`;
+ try{history.pushState({...history.state,talosPhoto:id},'',location.href);photoHistoryId=id}catch{photoHistoryId=null}
+}
+function openPhoto(event){if(photoBackPending||$('photo').open)return;gallerySession++;galleryLoading=false;gallery=[...events];photoIndex=gallery.indexOf(event);photoFocus=document.activeElement;showPhoto();$('photo').showModal();registerPhotoHistory()}
 async function movePhoto(step){
  if(galleryLoading)return;
  let next=photoIndex+step;
@@ -158,7 +171,7 @@ async function movePhoto(step){
 }
 $('previous').onclick=()=>movePhoto(-1);$('next').onclick=()=>movePhoto(1);
 $('photo').addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();movePhoto(e.key==='ArrowLeft'?-1:1)}});
-$('photo').addEventListener('close',()=>{gallerySession++;galleryLoading=false;clearPhoto();gallery=[];if(photoFocus?.isConnected)photoFocus.focus()});
+$('photo').addEventListener('close',()=>{const id=photoHistoryId;photoHistoryId=null;if(id&&history.state?.talosPhoto===id){photoBackPending=true;history.back()}gallerySession++;galleryLoading=false;clearPhoto();gallery=[];if(photoFocus?.isConnected)photoFocus.focus()});
 $('photo-stage').addEventListener('touchstart',e=>{touchStart=e.touches.length===1?{x:e.touches[0].clientX,y:e.touches[0].clientY}:null},{passive:true});
 $('photo-stage').addEventListener('touchend',e=>{if(!touchStart)return;const dx=e.changedTouches[0].clientX-touchStart.x,dy=e.changedTouches[0].clientY-touchStart.y;touchStart=null;if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.5)movePhoto(dx<0?1:-1)},{passive:true});
 $('photo-stage').addEventListener('touchcancel',()=>touchStart=null);
