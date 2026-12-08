@@ -1,0 +1,17 @@
+server {
+ listen 80;
+ root /usr/share/nginx/html;
+ add_header Cache-Control "no-store" always;
+ location / { try_files $uri $uri/ =404; }
+ location ~ ^/api/(cameras/[A-Za-z0-9_-]+/(events|latest)|images/[A-Za-z0-9_-]+)$ {
+   limit_except GET { deny all; }
+   proxy_pass ${CCTV_UPSTREAM};
+ }
+ location = /live {
+   limit_except GET { deny all; }
+   proxy_pass ${GO2RTC_UPSTREAM}/api/stream.mp4;
+   proxy_buffering off;
+   proxy_read_timeout 3600s;
+ }
+ location /api/ { return 404; }
+}

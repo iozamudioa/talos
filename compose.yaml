@@ -1,0 +1,11 @@
+services:
+  talos:
+    build: .
+    restart: unless-stopped
+    environment:
+      CCTV_UPSTREAM: ${CCTV_UPSTREAM:?set CCTV_UPSTREAM}
+      GO2RTC_UPSTREAM: ${GO2RTC_UPSTREAM:?set GO2RTC_UPSTREAM}
+    networks: [infra-net]
+networks:
+  infra-net:
+    external: true
