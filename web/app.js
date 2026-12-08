@@ -302,6 +302,7 @@ async function shareTimelapse(job){
 
 let timelapseTimer=null,timelapseListVersion=0;
 for(const camera of cfg.cameras)$('timelapse-camera').add(new Option(camera.name,camera.code));
+function timelapseCreationSpeed(fps){const label={6:'Baja',12:'Media',24:'Alta'}[fps];return label?`${label} · ${fps} fotos/s`:`${fps} fotos/s`}
 function timelapseLocalValue(date){return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}T${String(date.getHours()).padStart(2,'0')}:${String(date.getMinutes()).padStart(2,'0')}`}
 
 const timelapseVideo=$('timelapse-preview');
@@ -345,7 +346,7 @@ async function refreshTimelapses(){
    if(!/^[a-f0-9]{32}$/.test(job.id))continue;
    const row=document.createElement('article');row.className='timelapse-job';
    const title=document.createElement('strong');title.textContent=new Date(job.start).toLocaleString('es-MX')+' → '+new Date(job.cutoff).toLocaleString('es-MX');
-   const status=document.createElement('p');status.textContent=job.message+(job.frames?' · '+job.frames+' capturas':'');
+   const status=document.createElement('p');status.textContent=job.message+(job.frames?' · '+job.frames+' capturas':'')+' · Velocidad de generación: '+timelapseCreationSpeed(job.fps);
    row.append(title,status);
    if(job.state==='ready'){
     const actions=document.createElement('div');actions.className='timelapse-job-actions';
