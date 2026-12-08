@@ -29,15 +29,15 @@ let miniFrame=0;
 function syncMiniPlayers(){
  miniFrame=0;let occupied=false;
  for(const c of cards.values()){
-  const rect=c.card.getBoundingClientRect(),active=!!c.video&&!c.video.paused&&!c.video.ended;
-  const floating=!occupied&&active&&rect.bottom<=0&&!document.hidden&&!document.fullscreenElement;
+  const rect=c.card.getBoundingClientRect();if(rect.bottom>0)c.miniDismissed=false;
+  const floating=!occupied&&!c.miniDismissed&&rect.bottom<=0&&!document.hidden&&!document.fullscreenElement;
   c.card.classList.toggle('is-mini',floating);if(floating)occupied=true;
  }
 }
 function scheduleMiniPlayers(){if(!miniFrame)miniFrame=requestAnimationFrame(syncMiniPlayers)}
 window.addEventListener('scroll',scheduleMiniPlayers,{passive:true});window.addEventListener('resize',scheduleMiniPlayers);
 document.addEventListener('fullscreenchange',scheduleMiniPlayers);
-function stop(c){c.card.classList.remove('is-mini');c.request++;if(c.video){const v=c.video;c.video=null;v.onpause=v.onerror=v.onplaying=null;v.pause();v.removeAttribute('src');v.load();v.remove()}c.img.hidden=false;c.button.hidden=false;c.button.disabled=false;c.button.textContent='▶';c.button.setAttribute('aria-label',`Ver en vivo: ${c.name}`)}
+function stop(c){c.card.classList.remove('is-mini');c.request++;if(c.video){const v=c.video;c.video=null;v.onpause=v.onerror=v.onplaying=null;v.pause();v.removeAttribute('src');v.load();v.remove()}c.img.hidden=false;c.button.hidden=false;c.button.disabled=false;c.button.textContent='▶';c.button.setAttribute('aria-label',`Ver en vivo: ${c.name}`);scheduleMiniPlayers()}
 for(const camera of cfg.cameras){
  const opt=new Option(camera.name,camera.code);$('filter').add(opt);
  const card=document.createElement('article');card.className='card';
@@ -45,8 +45,8 @@ for(const camera of cfg.cameras){
  const img=document.createElement('img');img.alt=`Última captura de ${camera.name}`;
  const name=document.createElement('strong');name.className='camera-name';name.textContent=camera.name;
  const button=document.createElement('button');button.className='camera-play';button.type='button';button.textContent='▶';button.setAttribute('aria-label',`Ver en vivo: ${camera.name}`);
- const miniClose=document.createElement('button');miniClose.className='camera-mini-close';miniClose.type='button';miniClose.textContent='×';miniClose.setAttribute('aria-label',`Detener transmisión de ${camera.name}`);media.append(img,name,button,miniClose);card.append(media);$('cameras').append(card);
- const c={img,button,card,media,name:camera.name,video:null,request:0};cards.set(camera.code,c);miniClose.onclick=()=>stop(c);
+ const miniClose=document.createElement('button');miniClose.className='camera-mini-close';miniClose.type='button';miniClose.textContent='×';miniClose.setAttribute('aria-label',`Cerrar cámara flotante: ${camera.name}`);media.append(img,name,button,miniClose);card.append(media);$('cameras').append(card);
+ const c={img,button,card,media,name:camera.name,video:null,request:0,miniDismissed:false};cards.set(camera.code,c);miniClose.onclick=()=>{c.miniDismissed=true;stop(c)};
  button.onclick=async()=>{
   if(c.video||button.disabled)return;
   const request=++c.request;button.disabled=true;button.textContent='…';button.setAttribute('aria-label','Iniciando transmisión');
