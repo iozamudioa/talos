@@ -331,7 +331,15 @@ timelapseVideo.addEventListener('touchcancel',endSpeedHold,{passive:true});
 document.addEventListener('touchend',endSpeedHold,{passive:true});
 document.addEventListener('touchcancel',endSpeedHold,{passive:true});
 timelapseVideo.addEventListener('contextmenu',e=>{if(speedHoldActive||speedHoldTimer!==null)e.preventDefault()});
-timelapseVideo.addEventListener('click',e=>{if(Date.now()<speedSuppressClickUntil){e.preventDefault();e.stopPropagation()}},true);
+function toggleTimelapsePlayback(e){
+ if(Date.now()<speedSuppressClickUntil){e.preventDefault();e.stopPropagation();return}
+ const rect=timelapseVideo.getBoundingClientRect();
+ if(e.detail===0||e.clientY>=rect.bottom-48)return;
+ e.preventDefault();
+ if(timelapseVideo.paused||timelapseVideo.ended)timelapseVideo.play().catch(error=>{$('timelapse-status').textContent=error.message});
+ else timelapseVideo.pause();
+}
+timelapseVideo.addEventListener('click',toggleTimelapsePlayback,true);
 timelapseVideo.addEventListener('pause',endSpeedHold);timelapseVideo.addEventListener('ended',endSpeedHold);
 window.addEventListener('pagehide',endSpeedHold);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)endSpeedHold()});
