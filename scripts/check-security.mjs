@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
-const source=fs.readFileSync('web/app.js','utf8');
+const source=fs.readFileSync('web/app-main.js','utf8');
 const sessionCode=source.slice(source.indexOf('let sessionRevoked='),source.indexOf('const photoRequests='));
 function harness(){
  const elements=new Map(),storage={'talos:event-pages:v1:old':'saved',unrelated:'keep'};

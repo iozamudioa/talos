@@ -3,8 +3,10 @@ steps:
     image: node:22-alpine
     commands:
       - node --check web/app.js
+      - node --check web/app-main.js
       - node --check web/config.js
       - node scripts/check-security.mjs
+      - node scripts/check-bootstrap.mjs
 
   - name: test-timelapse
     image: python:3.12-slim-bookworm

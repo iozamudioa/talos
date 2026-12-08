@@ -52,3 +52,9 @@ La preparación en GitHub no demuestra que el catálogo, NPM o la red del servid
 Actualizar publicPaths con la lista exacta de kingdom/tavern-definition.json. El commit no modifica automáticamente MongoDB. La comprobación de sesión /api/session debe seguir protegida y devolver 401 sin cookie; app.js y config.js deben devolver 200 sin cookie. No se soluciona añadiendo CORS a Audience.
 
 El RegisterTavernService actual valida la política contra los manifiestos persistidos. Si Talos ya está registrado, actualizar también publicPaths en TODOS los documentos con tavernId = talos de kingdom_taverns para que coincidan con la definición; de lo contrario el siguiente registro puede fallar con conflicto. Después del cambio consistente, el acompañante actualiza la copia en memoria en su siguiente registro.
+
+## Entrada mínima antes de la sesión
+
+index.html contiene solo un spinner, estado de acceso y el script público app.js. Este comprueba /api/session con cookies y sin caché. Solo 204 permite navegar al documento privado /app.html; 401 abre Audience y 403 muestra acceso denegado. No se solicitan antes el HTML de Talos, su CSS, manifiesto, iconos ni app-main.js. La interfaz privada carga su código desde app-main.js y restaura la URL raíz sin recargar.
+
+Mantener /app.html y /app-main.js fuera de publicPaths. No hace falta modificar el catálogo existente: app.js ya era público. Nginx sigue enviando Cache-Control: no-store. Bastion sigue siendo responsable de impedir que las rutas privadas se sirvan sin sesión.
