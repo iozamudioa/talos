@@ -21,6 +21,7 @@ function harness(){
  const ctx={RTCPeerConnection:FakePC,AbortController,document:{hidden:false},sessionRevoked:false,
   enc:encodeURIComponent,kingdomFetch:async(path,signal,options)=>{request={path,signal,options};return {json:async()=>({type:'answer',sdp:'answer-sdp'})}},
   setTimeout:fn=>{timers.set(++next,fn);return next},clearTimeout:id=>timers.delete(id),
+  setInterval:fn=>{timers.set(++next,fn);return next},clearInterval:id=>timers.delete(id),
   setStatus(){},scheduleMiniPlayers(){},MediaStream:class{},
  };
  vm.createContext(ctx);
@@ -43,7 +44,8 @@ h.video.onplaying();assert.equal(h.classes.has('is-live'),true);
 h.video.onwaiting();assert.equal(h.classes.has('is-live'),false);
 h.video.onplaying();h.video.onstalled();assert.equal(h.classes.has('is-live'),false);
 h.video.onplaying();
-h.api.stop(h.c);assert.equal(h.pc.closed,true);assert.equal(h.video.srcObject,null);assert.equal(stopped,1);assert.equal(h.c.video,null);
+let overlayRemoved=false;h.c.timestampTimer=h.ctx.setInterval(()=>{});h.c.timestampOverlay={remove(){overlayRemoved=true}};
+h.api.stop(h.c);assert.equal(h.timers.size,0,'timestamp timer cleared');assert.equal(overlayRemoved,true);assert.equal(h.c.timestampOverlay,null);assert.equal(h.pc.closed,true);assert.equal(h.video.srcObject,null);assert.equal(stopped,1);assert.equal(h.c.video,null);
 assert.equal(h.classes.has('is-live'),false,'Clear the green indicator when stopped');
 h=harness();let release;h.ctx.kingdomFetch=async()=>new Promise(resolve=>release=()=>resolve({json:async()=>({type:'answer',sdp:'late'})}));
 const pending=h.api.startLiveRTC(h.c,h.video,{stream:'saloncito'},1);
