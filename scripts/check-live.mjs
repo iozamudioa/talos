@@ -14,7 +14,8 @@ function harness(){
   async setRemoteDescription(value){this.answer=value;remoteCount++;this.connectionState='connected';this.onconnectionstatechange?.()}
   close(){this.closed=true}
  }
- const c={request:1,card:{classList:{remove(){}}},img:{hidden:true},button:{setAttribute(){}},name:'Camera'};
+ const classes=new Set();
+ const c={request:1,card:{classList:{remove(name){classes.delete(name)},toggle(name,on){on?classes.add(name):classes.delete(name)}}},img:{hidden:true},button:{setAttribute(){}},name:'Camera'};
  const video={srcObject:null,pause(){},removeAttribute(){},load(){},remove(){},play:async()=>{}};
  c.video=video;
  const ctx={RTCPeerConnection:FakePC,AbortController,document:{hidden:false},sessionRevoked:false,
@@ -23,8 +24,8 @@ function harness(){
   setStatus(){},scheduleMiniPlayers(){},MediaStream:class{},
  };
  vm.createContext(ctx);
- const api=vm.runInContext(rtcCode+'\n({startLiveRTC,waitForLiveIce,stop})',ctx);
- return {api,c,video,ctx,get pc(){return pc},get request(){return request},get remoteCount(){return remoteCount},timers};
+ const api=vm.runInContext(rtcCode+'\n({startLiveRTC,waitForLiveIce,stop,bindLiveIndicator})',ctx);
+ return {api,c,video,ctx,classes,get pc(){return pc},get request(){return request},get remoteCount(){return remoteCount},timers};
 }
 let h=harness();
 await h.api.startLiveRTC(h.c,h.video,{stream:'saloncito'},1);
@@ -36,7 +37,14 @@ assert.equal(h.pc.transceivers[0][1].direction,'recvonly');
 assert.equal(h.pc.answer.sdp,'answer-sdp');
 assert.equal(h.timers.size,0,'connection timeout cleared');
 let stopped=0;h.video.srcObject={getTracks:()=>[{stop(){stopped++}}]};
+h.api.bindLiveIndicator(h.c,h.video);
+assert.equal(h.classes.has('is-live'),false,'Do not mark a connecting camera live');
+h.video.onplaying();assert.equal(h.classes.has('is-live'),true);
+h.video.onwaiting();assert.equal(h.classes.has('is-live'),false);
+h.video.onplaying();h.video.onstalled();assert.equal(h.classes.has('is-live'),false);
+h.video.onplaying();
 h.api.stop(h.c);assert.equal(h.pc.closed,true);assert.equal(h.video.srcObject,null);assert.equal(stopped,1);assert.equal(h.c.video,null);
+assert.equal(h.classes.has('is-live'),false,'Clear the green indicator when stopped');
 h=harness();let release;h.ctx.kingdomFetch=async()=>new Promise(resolve=>release=()=>resolve({json:async()=>({type:'answer',sdp:'late'})}));
 const pending=h.api.startLiveRTC(h.c,h.video,{stream:'saloncito'},1);
 for(let i=0;i<10&&!release;i++)await Promise.resolve();

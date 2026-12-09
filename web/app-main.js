@@ -101,6 +101,14 @@ async function startLiveRTC(c,video,camera,request){
  await pc.setRemoteDescription(answer);
 }
 
+function setCameraLive(c,live){
+ c.card.classList.toggle('is-live',live);
+ c.label?.setAttribute('aria-label',c.name+(live?' · En vivo':''));
+}
+function bindLiveIndicator(c,video){
+ video.onplaying=()=>{if(c.video===video){setCameraLive(c,true);scheduleMiniPlayers()}};
+ video.onwaiting=video.onstalled=()=>{if(c.video===video)setCameraLive(c,false)};
+}
 function recordingControl(camera,report){
  const button=document.createElement('button');button.type='button';button.className='camera-record';button.hidden=true;
  let video=null,recorder=null,chunks=[],bytes=0,timer=null,started=0,stopping=false;
@@ -170,7 +178,7 @@ function screenshotButton(video,camera,report){
  };
  return button;
 }
-function stop(c){c.recording?.setVideo(null);c.screenshot?.remove();c.screenshot=null;clearTimeout(c.liveTimer);c.liveTimer=null;if(c.liveAbort){c.liveAbort.abort();c.liveAbort=null}if(c.rtc){c.rtc.ontrack=c.rtc.onconnectionstatechange=null;c.rtc.close();c.rtc=null}c.card.classList.remove('is-mini');c.request++;if(c.video){const v=c.video;c.video=null;v.onpause=v.onerror=v.onplaying=null;v.pause();if(v.srcObject){for(const track of v.srcObject.getTracks())track.stop();v.srcObject=null}v.removeAttribute('src');v.load();v.remove()}c.img.hidden=false;c.button.hidden=false;c.button.disabled=false;c.button.textContent='▶';c.button.setAttribute('aria-label',`Ver en vivo: ${c.name}`);scheduleMiniPlayers()}
+function stop(c){setCameraLive(c,false);c.recording?.setVideo(null);c.screenshot?.remove();c.screenshot=null;clearTimeout(c.liveTimer);c.liveTimer=null;if(c.liveAbort){c.liveAbort.abort();c.liveAbort=null}if(c.rtc){c.rtc.ontrack=c.rtc.onconnectionstatechange=null;c.rtc.close();c.rtc=null}c.card.classList.remove('is-mini');c.request++;if(c.video){const v=c.video;c.video=null;v.onpause=v.onerror=v.onplaying=v.onwaiting=v.onstalled=null;v.pause();if(v.srcObject){for(const track of v.srcObject.getTracks())track.stop();v.srcObject=null}v.removeAttribute('src');v.load();v.remove()}c.img.hidden=false;c.button.hidden=false;c.button.disabled=false;c.button.textContent='▶';c.button.setAttribute('aria-label',`Ver en vivo: ${c.name}`);scheduleMiniPlayers()}
 for(const camera of cfg.cameras){
  const opt=new Option(camera.name,camera.code);$('filter').add(opt);
  const card=document.createElement('article');card.className='card';
@@ -179,7 +187,7 @@ for(const camera of cfg.cameras){
  const name=document.createElement('strong');name.className='camera-name';name.textContent=camera.name;
  const button=document.createElement('button');button.className='camera-play';button.type='button';button.textContent='▶';button.setAttribute('aria-label',`Ver en vivo: ${camera.name}`);
  const miniClose=document.createElement('button');miniClose.className='camera-mini-close';miniClose.type='button';miniClose.textContent='×';miniClose.setAttribute('aria-label',`Cerrar cámara flotante: ${camera.name}`);media.append(img,name,button,miniClose);card.append(media);$('cameras').append(card);
- const c={img,button,card,media,name:camera.name,video:null,request:0,miniDismissed:false};cards.set(camera.code,c);miniClose.onclick=()=>{c.miniDismissed=true;stop(c)};
+ const c={img,button,card,media,label:name,name:camera.name,video:null,request:0,miniDismissed:false};cards.set(camera.code,c);miniClose.onclick=()=>{c.miniDismissed=true;stop(c)};
  button.onclick=async()=>{
   if(c.video||button.disabled)return;
   const request=++c.request;button.disabled=true;button.textContent='…';button.setAttribute('aria-label','Iniciando transmisión');
@@ -189,7 +197,7 @@ for(const camera of cfg.cameras){
    const v=document.createElement('video');v.controls=true;v.autoplay=true;v.muted=true;v.playsInline=true;v.setAttribute('aria-label',`En vivo: ${camera.name}`);
    c.video=v;img.hidden=true;button.hidden=true;media.append(v);c.screenshot=screenshotButton(v,()=>camera.code,setStatus);media.append(c.screenshot);
    if(!c.recording){c.recording=recordingControl(()=>camera.code,setStatus);media.append(c.recording.element)}c.recording.setVideo(v);
-   v.onplaying=scheduleMiniPlayers;
+   bindLiveIndicator(c,v);
    v.onpause=()=>{if(c.video===v){stop(c);button.focus()}};
    v.onerror=()=>{if(c.video===v){stop(c);setStatus('No se pudo iniciar la transmisión.')}};
    await startLiveRTC(c,v,camera,request);
