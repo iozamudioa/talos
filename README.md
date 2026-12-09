@@ -12,6 +12,7 @@ Nació con un «primero que jale». Ahora tiene Kingdom, WebRTC, historial, filt
 - El HTML principal y su código se solicitan después de validar; sin sesión, abre Audience.
 - Comparte la sesión de Kingdom con otras aplicaciones del reino, como Bank.
 - Emissary registra la instancia en Bastion cada 30 segundos.
+- El botón de grabación junto a la captura guarda clips del directo en tu dispositivo: grabar → detener → guardar. No sube el video al servidor. Usa MP4 o WebM según el navegador y muestra el tiempo grabado; al llegar a 128 MB detiene el clip para poder descargarlo. Mantén Talos abierto hasta guardarlo: el archivo permanece temporalmente en la memoria del navegador.
 - Al recibir TERM/INT, el emissary se despide de Bastion con una baja autenticada de su instancia. Tiene 45 segundos de cortesía para no irse dejando una silla fantasma; si muere de golpe, Bastion la retira por salud/caducidad.
 - Los datos, imágenes, negociación WebRTC y timelapses siguen protegidos. Publicar el JavaScript no convierte tu cámara en una webcam comunitaria.
 

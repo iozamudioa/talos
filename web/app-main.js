@@ -6,7 +6,7 @@ let sessionRevoked=false,authenticationRedirectStarted=false;
 function login(){if(authenticationRedirectStarted)return;authenticationRedirectStarted=true;const u=cfg.audienceLoginUrl;if(u){const target=new URL(u);if(target.protocol!=='https:')throw Error('Audience debe usar HTTPS');if(cfg.returnParameter)target.searchParams.set(cfg.returnParameter,location.href);location.assign(target)}else setStatus('Sesión vencida. Configura Audience o vuelve a entrar por Bastion.');}
 function revokeSession(){
  if(sessionRevoked)return;sessionRevoked=true;generation++;
- for(const c of cards.values()){stop(c);c.img.removeAttribute('src')}
+ for(const c of cards.values()){stop(c);c.recording?.discard();c.img.removeAttribute('src')}
  if($('talos-about').open)$('talos-about').close();if($('photo').open)$('photo').close();
  if($('timelapse').open)$('timelapse').close();$('timelapse-jobs').replaceChildren();events=[];pages.clear();totals.clear();hourlyEvents.clear();dailyCache.clear();resetEventImages();
  for(const u of urls)URL.revokeObjectURL(u);urls.clear();$('event-total').textContent='';$('events').textContent='Sesión no disponible.';
@@ -101,6 +101,48 @@ async function startLiveRTC(c,video,camera,request){
  await pc.setRemoteDescription(answer);
 }
 
+function recordingControl(camera,report){
+ const button=document.createElement('button');button.type='button';button.className='camera-record';button.hidden=true;
+ const reset=document.createElement('button');reset.type='button';reset.className='camera-record-new';reset.hidden=true;reset.textContent='Nueva grabación';
+ let video=null,recorder=null,chunks=[],bytes=0,file=null,url=null,timer=null,started=0,stopping=false;
+ const icons={record:'<circle cx="12" cy="12" r="7"/>',stop:'<path d="M6 6h12v12H6z"/>',save:'<path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/>'};
+ const supported=()=>typeof MediaRecorder!=='undefined';
+ function update(){
+  const recording=!!recorder,seconds=Math.floor((Date.now()-started)/1000),elapsed=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
+  const label=recording?(stopping?'Preparando grabación…':'Detener grabación · '+elapsed):file?'Guardar grabación en el dispositivo':supported()?'Grabar video en el dispositivo':'Este navegador no permite grabar video';
+  button.title=label;button.setAttribute('aria-label',label);button.setAttribute('aria-pressed',String(recording));button.classList.toggle('is-recording',recording);button.disabled=stopping||!supported();button.hidden=!video&&!recording&&!file;
+  button.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="currentColor">'+icons[recording?'stop':file?'save':'record']+'</svg>'+(recording?'<span>'+elapsed+'</span>':'');
+  reset.hidden=!file;reset.disabled=!video;
+ }
+ function clearFile(){if(url)URL.revokeObjectURL(url);url=null;file=null;chunks=[];bytes=0}
+ function finish(){if(recorder&&recorder.state!=='inactive'&&!stopping){stopping=true;recorder.stop();update()}}
+ button.onclick=e=>{
+  e.stopPropagation();if(sessionRevoked)return;
+  if(recorder){finish();return}
+  if(file){const a=document.createElement('a');a.href=url;a.download=file.name;document.body.append(a);a.click();a.remove();report('Descarga de la grabación iniciada.');return}
+  try{
+   if(!supported())throw Error('Este navegador no permite grabar video.');
+   const stream=video?.srcObject;
+   if(video?.readyState<2||!stream?.getVideoTracks().some(track=>track.readyState==='live'))throw Error('Espera a que la transmisión esté lista.');
+   const mime=['video/mp4','video/webm;codecs=vp8,opus','video/webm'].find(type=>MediaRecorder.isTypeSupported(type));
+   const next=new MediaRecorder(stream,mime?{mimeType:mime}:{});clearFile();recorder=next;stopping=false;started=Date.now();
+   const stamp=new Date(started).toISOString().replace(/[:.]/g,'-'),name='talos-'+String(camera()).replace(/[^a-zA-Z0-9_-]/g,'-')+'-'+stamp;
+   next.ondataavailable=event=>{if(!sessionRevoked&&event.data.size){chunks.push(event.data);bytes+=event.data.size;if(bytes>=128*1024*1024){report('Grabación detenida al alcanzar 128 MB. Pulsa guardar para descargarla.');finish()}}};
+   next.onerror=()=>{report('La grabación se interrumpió. Se conservará el video recibido.');finish()};
+   next.onstop=()=>{
+    clearInterval(timer);timer=null;recorder=null;stopping=false;
+    if(!sessionRevoked&&chunks.length){const type=next.mimeType||chunks[0].type||'video/webm';file=new File(chunks,name+(type.includes('mp4')?'.mp4':'.webm'),{type});chunks=[];url=URL.createObjectURL(file);report('Grabación lista. Pulsa el icono de guardar para descargarla.')}else clearFile();
+    update();
+   };
+   next.start(1000);timer=setInterval(update,1000);update();report('Grabando en este dispositivo…');
+  }catch(error){recorder=null;stopping=false;clearInterval(timer);timer=null;clearFile();update();report(error.message)}
+ };
+ // Saving keeps the file available for another attempt (mobile browsers may open
+ // a preview). A new recording is explicitly requested with a separate control.
+ reset.onclick=e=>{e.stopPropagation();if(sessionRevoked||!video)return;clearFile();update();button.click()};
+ const element=document.createElement('div');element.className='camera-record-controls';element.append(button,reset);
+ return {element,setVideo(value){if(!value)finish();video=value;update()},discard(){finish();clearFile();video=null;update()}};
+}
 function screenshotButton(video,camera,report){
  const button=document.createElement('button');button.type='button';button.title='Capturar y compartir imagen';button.setAttribute('aria-label',button.title);
  button.style.cssText='position:absolute;top:8px;right:8px;z-index:5;width:38px;height:38px;padding:7px;display:grid;place-items:center;border-radius:8px;background:#10151cdd;color:white;border:1px solid #64748b';
@@ -128,7 +170,7 @@ function screenshotButton(video,camera,report){
  };
  return button;
 }
-function stop(c){c.screenshot?.remove();c.screenshot=null;clearTimeout(c.liveTimer);c.liveTimer=null;if(c.liveAbort){c.liveAbort.abort();c.liveAbort=null}if(c.rtc){c.rtc.ontrack=c.rtc.onconnectionstatechange=null;c.rtc.close();c.rtc=null}c.card.classList.remove('is-mini');c.request++;if(c.video){const v=c.video;c.video=null;v.onpause=v.onerror=v.onplaying=null;v.pause();if(v.srcObject){for(const track of v.srcObject.getTracks())track.stop();v.srcObject=null}v.removeAttribute('src');v.load();v.remove()}c.img.hidden=false;c.button.hidden=false;c.button.disabled=false;c.button.textContent='▶';c.button.setAttribute('aria-label',`Ver en vivo: ${c.name}`);scheduleMiniPlayers()}
+function stop(c){c.recording?.setVideo(null);c.screenshot?.remove();c.screenshot=null;clearTimeout(c.liveTimer);c.liveTimer=null;if(c.liveAbort){c.liveAbort.abort();c.liveAbort=null}if(c.rtc){c.rtc.ontrack=c.rtc.onconnectionstatechange=null;c.rtc.close();c.rtc=null}c.card.classList.remove('is-mini');c.request++;if(c.video){const v=c.video;c.video=null;v.onpause=v.onerror=v.onplaying=null;v.pause();if(v.srcObject){for(const track of v.srcObject.getTracks())track.stop();v.srcObject=null}v.removeAttribute('src');v.load();v.remove()}c.img.hidden=false;c.button.hidden=false;c.button.disabled=false;c.button.textContent='▶';c.button.setAttribute('aria-label',`Ver en vivo: ${c.name}`);scheduleMiniPlayers()}
 for(const camera of cfg.cameras){
  const opt=new Option(camera.name,camera.code);$('filter').add(opt);
  const card=document.createElement('article');card.className='card';
@@ -146,6 +188,7 @@ for(const camera of cfg.cameras){
    if(request!==c.request||document.hidden)return;
    const v=document.createElement('video');v.controls=true;v.autoplay=true;v.muted=true;v.playsInline=true;v.setAttribute('aria-label',`En vivo: ${camera.name}`);
    c.video=v;img.hidden=true;button.hidden=true;media.append(v);c.screenshot=screenshotButton(v,()=>camera.code,setStatus);media.append(c.screenshot);
+   if(!c.recording){c.recording=recordingControl(()=>camera.code,setStatus);media.append(c.recording.element)}c.recording.setVideo(v);
    v.onplaying=scheduleMiniPlayers;
    v.onpause=()=>{if(c.video===v){stop(c);button.focus()}};
    v.onerror=()=>{if(c.video===v){stop(c);setStatus('No se pudo iniciar la transmisión.')}};

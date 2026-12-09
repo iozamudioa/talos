@@ -9,6 +9,7 @@ steps:
       - node scripts/check-bootstrap.mjs
       - node scripts/check-emissary.mjs
       - node scripts/check-live.mjs
+      - node scripts/check-recording.mjs
 
   - name: test-timelapse
     image: python:3.12-slim-bookworm
