@@ -211,3 +211,9 @@ main>h1{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hi
  .mobile-bottom-nav button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:52px;padding:5px 12px;border:0;border-radius:26px;background:transparent;color:#a4b0bf;font:13px system-ui,sans-serif}
  .mobile-bottom-nav button[aria-pressed="true"]{background:#34483f;color:#8bcbb7}
 }
+
+/* Persistent header and modal scroll isolation */
+header{position:sticky;top:0;z-index:120;background:#10151c}
+html:has(dialog[open]),body:has(dialog[open]){overflow:hidden;overscroll-behavior:none}
+dialog[open]{overscroll-behavior:contain;overflow:auto;max-height:calc(100dvh - 24px)}
+#talos-about .talos-about-version{margin:18px 0 0;padding-top:12px;border-top:1px solid #2b3744;color:#9ba9b8;font-size:12px}
