@@ -3,7 +3,7 @@ const cfg=window.TALOS, $=id=>document.getElementById(id), enc=encodeURIComponen
 let generation=0, pages=new Map(), totals=new Map(), hourlyEvents=new Map(), events=[], urls=new Set(), cards=new Map();
 function setStatus(message,quiet=false){$('status').textContent=message;$('status').classList.toggle('status-quiet',quiet)}
 let sessionRevoked=false,authenticationRedirectStarted=false;
-function login(){if(authenticationRedirectStarted)return;authenticationRedirectStarted=true;const u=cfg.audienceLoginUrl;if(u){const target=new URL(u);if(target.protocol!=='https:')throw Error('Audience debe usar HTTPS');if(cfg.returnParameter)target.searchParams.set(cfg.returnParameter,location.href);location.assign(target)}else setStatus('Sesión vencida. Configura Audience o vuelve a entrar por Bastion.');}
+function login(){if(authenticationRedirectStarted||logoutStarted)return;authenticationRedirectStarted=true;const u=cfg.audienceLoginUrl;if(u){const target=new URL(u);if(target.protocol!=='https:')throw Error('Audience debe usar HTTPS');if(cfg.returnParameter)target.searchParams.set(cfg.returnParameter,location.href);location.assign(target)}else setStatus('Sesión vencida. Configura Audience o vuelve a entrar por Bastion.');}
 function revokeSession(){
  if(sessionRevoked)return;sessionRevoked=true;generation++;
  for(const c of cards.values()){stop(c);c.recording?.discard();c.img.removeAttribute('src')}
@@ -20,6 +20,23 @@ async function kingdomFetch(path,signal,options={}){
  if(sessionRevoked)throw Error('Sesión no disponible');
  if(!r.ok)throw Error(`HTTP ${r.status}`);return r;
 }
+// Match BANK's credentialed Kingdom logout; Bastion owns the HttpOnly passport.
+let logoutStarted=false;
+const logoutButton=document.createElement('button');
+logoutButton.type='button';logoutButton.title='Cerrar sesión';logoutButton.setAttribute('aria-label','Cerrar sesión de Kingdom');
+logoutButton.style.cssText='display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;flex:0 0 auto;margin-left:auto;padding:10px;background:transparent';
+logoutButton.innerHTML='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 17l5-5-5-5m5 5H3m9-9h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7"/></svg>';
+document.querySelector('header').append(logoutButton);
+logoutButton.onclick=async()=>{
+ if(logoutStarted)return;logoutStarted=true;logoutButton.disabled=true;
+ try{
+  const response=await fetch('https://bastion.ioza.dev/audience/destroy',{method:'POST',credentials:'include',cache:'no-store'});
+  if(!response.ok)throw Error('Kingdom logout failed');
+  revokeSession();
+  const target=new URL(cfg.audienceLoginUrl);target.searchParams.set(cfg.returnParameter||'returnTo',location.origin+location.pathname+location.search);
+  location.replace(target.href);
+ }catch(error){logoutStarted=false;logoutButton.disabled=false;console.error('No se pudo cerrar la sesión de Kingdom',error);window.alert('No se pudo cerrar la sesión de Kingdom. Inténtalo de nuevo.')}
+};
 let sessionCheck=null;
 function checkSession(){
  if(sessionCheck)return sessionCheck;
