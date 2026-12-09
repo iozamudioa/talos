@@ -22,6 +22,13 @@ async function kingdomFetch(path,signal,options={}){
 }
 // Match BANK's credentialed Kingdom logout; Bastion owns the HttpOnly passport.
 let logoutStarted=false;
+let sessionCheck=null;
+function checkSession(){
+ if(sessionCheck)return sessionCheck;
+ const request=kingdomFetch('/api/session').then(r=>{if(r.status!==204)throw Error('Respuesta de sesión inesperada')});
+ sessionCheck=request;const clear=()=>{if(sessionCheck===request)sessionCheck=null};request.then(clear,clear);return request;
+}
+const photoRequests=new WeakMap(),imageCache=new Map(),eventRows=new Map();
 const logoutButton=document.createElement('button');
 logoutButton.type='button';logoutButton.title='Cerrar sesión';logoutButton.setAttribute('aria-label','Cerrar sesión de Kingdom');
 logoutButton.style.cssText='display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;flex:0 0 auto;margin-left:auto;padding:10px;background:transparent';
@@ -37,13 +44,6 @@ logoutButton.onclick=async()=>{
   location.replace(target.href);
  }catch(error){logoutStarted=false;logoutButton.disabled=false;console.error('No se pudo cerrar la sesión de Kingdom',error);window.alert('No se pudo cerrar la sesión de Kingdom. Inténtalo de nuevo.')}
 };
-let sessionCheck=null;
-function checkSession(){
- if(sessionCheck)return sessionCheck;
- const request=kingdomFetch('/api/session').then(r=>{if(r.status!==204)throw Error('Respuesta de sesión inesperada')});
- sessionCheck=request;const clear=()=>{if(sessionCheck===request)sessionCheck=null};request.then(clear,clear);return request;
-}
-const photoRequests=new WeakMap(),imageCache=new Map(),eventRows=new Map();
 function resetEventImages(){for(const entry of imageCache.values())if(entry.url){URL.revokeObjectURL(entry.url);urls.delete(entry.url)}imageCache.clear();eventRows.clear();$('events').replaceChildren()}
 function eventImage(path){
  let entry=imageCache.get(path);
