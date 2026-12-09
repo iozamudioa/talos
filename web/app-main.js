@@ -72,7 +72,7 @@ function syncMiniPlayers(){
  miniFrame=0;let occupied=false;
  for(const c of cards.values()){
   const rect=c.card.getBoundingClientRect();if(rect.bottom>0)c.miniDismissed=false;
-  const floating=!mobileLayout.matches&&c===cards.get(activeCamera)&&!occupied&&!c.miniDismissed&&rect.bottom<=0&&!document.hidden&&!document.fullscreenElement;
+  const floating=!mobileLayout.matches&&!panoramic&&c===cards.get(activeCamera)&&!occupied&&!c.miniDismissed&&rect.bottom<=0&&!document.hidden&&!document.fullscreenElement;
   c.card.classList.toggle('is-mini',floating);if(floating)occupied=true;
  }
 }
@@ -217,7 +217,7 @@ for(const camera of cfg.cameras){
    c.video=v;img.hidden=true;button.hidden=true;media.append(v);c.screenshot=screenshotButton(v,()=>camera.code,setStatus);media.append(c.screenshot);
    if(!c.recording){c.recording=recordingControl(()=>camera.code,setStatus);media.append(c.recording.element)}c.recording.setVideo(v);
    bindLiveIndicator(c,v);
-   v.onpause=()=>{if(c.video===v){stop(c);button.focus()}};
+   v.onpause=()=>{if(c.video===v){if(c.card.classList.contains('carousel-hidden')&&!document.hidden){v.play().catch(()=>{});return}stop(c);button.focus()}};
    v.onerror=()=>{if(c.video===v){stop(c);setStatus('No se pudo iniciar la transmisión.')}};
    await startLiveRTC(c,v,camera,request);
   }catch(e){if(request===c.request){stop(c);setStatus(e.message)}}
@@ -239,18 +239,20 @@ cameraNav.classList.add('camera-selector');
 function updateAllToggle(){const active=[...cards.values()].some(c=>c.video||c.button.disabled);allToggle.textContent=active?'■ Detener todas':'▶ Reproducir todas';}
 function resumeMobile(){if(document.hidden||sessionRevoked||mobileTab!=='cameras')return;if(mobilePlayback==='all'){for(const c of cards.values())if(!c.video&&!c.button.disabled)c.button.click()}else if(mobilePlayback==='single'){const c=cards.get(activeCamera);if(c&&!c.video&&!c.button.disabled)c.button.click()}updateAllToggle()}
 allToggle.onclick=()=>{if([...cards.values()].some(c=>c.video||c.button.disabled)){mobilePlayback='none';for(const c of cards.values())stop(c)}else{mobilePlayback='all';resumeMobile()}updateAllToggle()};
-function applyMobileLayout(){document.body.classList.toggle('talos-mobile',mobileLayout.matches);document.body.classList.toggle('talos-mobile-events',mobileLayout.matches&&mobileTab==='events');for(const [key,b] of mobileButtons)b.setAttribute('aria-pressed',String(key===mobileTab));for(const [key,c] of cards)c.card.style.display=mobileLayout.matches||key===activeCamera?'':'none';updateAllToggle()}
+function applyMobileLayout(){document.body.classList.toggle('talos-mobile',mobileLayout.matches);document.body.classList.toggle('talos-mobile-events',mobileLayout.matches&&mobileTab==='events');for(const [key,b] of mobileButtons)b.setAttribute('aria-pressed',String(key===mobileTab));applyCameraVisibility();updateAllToggle()}
 function switchMobileTab(key){if(key===mobileTab)return;mobileTab=key;try{localStorage.setItem('talos.mobileTab',key)}catch{}applyMobileLayout();window.scrollTo(0,0);if(key==='cameras')checkSession().then(resumeMobile).catch(e=>setStatus(e.message))}
-mobileLayout.addEventListener('change',()=>{for(const c of cards.values())stop(c);applyMobileLayout();checkSession().then(playActiveCamera).catch(e=>setStatus(e.message))});
+mobileLayout.addEventListener('change',()=>{applyMobileLayout();checkSession().then(playActiveCamera).catch(e=>setStatus(e.message))});
 
-function playActiveCamera(){if(mobileLayout.matches){resumeMobile();return}if(document.hidden||sessionRevoked)return;const c=cards.get(activeCamera);if(c&&!c.video&&!c.button.disabled)c.button.click()}
-function selectCamera(code,autoplay=true){if(!cards.has(code))return;const previous=cards.get(activeCamera);if(previous&&activeCamera!==code)stop(previous);activeCamera=code;try{localStorage.setItem(ACTIVE_CAMERA_KEY,code)}catch{}for(const [key,c] of cards){c.card.style.display=mobileLayout.matches||key===code?'':'none';c.card.classList.toggle('is-mini',false);cameraTabs.get(key)?.setAttribute('aria-pressed',String(key===code));if(cameraTabs.has(key))cameraTabs.get(key).style.opacity=key===code?'1':'.55'}scheduleMiniPlayers();if(autoplay)playActiveCamera()}
+function playActiveCamera(){if(mobileLayout.matches){resumeMobile();return}if(document.hidden||sessionRevoked)return;for(const c of cards.values())if(!c.video&&!c.button.disabled)c.button.click()}
+function selectCamera(code,autoplay=true){if(!cards.has(code))return;activeCamera=code;try{localStorage.setItem(ACTIVE_CAMERA_KEY,code)}catch{}for(const [key,c] of cards){c.card.classList.remove('is-mini');c.card.classList.toggle('is-mini',false);cameraTabs.get(key)?.setAttribute('aria-pressed',String(key===code));if(cameraTabs.has(key))cameraTabs.get(key).style.opacity=key===code?'1':'.55'}applyCameraVisibility();scheduleMiniPlayers();if(autoplay)playActiveCamera()}
 for(const camera of cfg.cameras){const tab=document.createElement('button');tab.type='button';tab.textContent=camera.name;tab.onclick=()=>selectCamera(camera.code);cameraTabs.set(camera.code,tab);cameraNav.append(tab)}
 const layoutToggle=document.createElement('button');
 layoutToggle.type='button';layoutToggle.className='camera-layout-toggle';
 const PANORAMIC_KEY='talos.panoramic';
 let panoramic=false;try{panoramic=localStorage.getItem(PANORAMIC_KEY)==='true'}catch{}
-function applyPanoramic(){document.body.classList.toggle('talos-panoramic',panoramic);layoutToggle.textContent=panoramic?'↙ Modo normal':'↗ Modo panorámico';layoutToggle.setAttribute('aria-pressed',String(panoramic));scheduleMiniPlayers()}
+const carouselControls=document.createElement('div');carouselControls.style.cssText='display:flex;align-items:center;justify-content:center;gap:16px;margin:8px 0';const carouselLabel=document.createElement('span');carouselLabel.setAttribute('aria-live','polite');for(const [step,label] of [[-1,'‹'],[1,'›']]){const b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('aria-label',step<0?'Cámara anterior':'Cámara siguiente');b.onclick=()=>{const keys=[...cards.keys()];if(keys.length)selectCamera(keys[(keys.indexOf(activeCamera)+step+keys.length)%keys.length],false)};if(step<0)carouselControls.append(b,carouselLabel);else carouselControls.append(b)}cameraNav.before(carouselControls);
+function applyCameraVisibility(){const carousel=panoramic&&!mobileLayout.matches;carouselControls.style.display=carousel?'flex':'none';carouselLabel.textContent=cards.get(activeCamera)?.name||'';for(const [key,c] of cards){const hidden=carousel&&key!==activeCamera;c.card.classList.toggle('carousel-hidden',hidden);c.card.style.cssText=hidden?'position:absolute;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;clip-path:inset(50%)':'';c.card.inert=hidden;if(!hidden&&c.video?.paused)c.video.play().catch(()=>{})}for(const tab of cameraTabs.values())tab.style.display='none';$('cameras').style.gridTemplateColumns='minmax(0,1fr)'}
+function applyPanoramic(){document.body.classList.toggle('talos-panoramic',panoramic);layoutToggle.textContent=panoramic?'↙ Modo normal':'↗ Modo panorámico';layoutToggle.setAttribute('aria-pressed',String(panoramic));applyCameraVisibility();scheduleMiniPlayers()}
 layoutToggle.onclick=()=>{panoramic=!panoramic;try{localStorage.setItem(PANORAMIC_KEY,String(panoramic))}catch{}applyPanoramic()};
 cameraNav.append(layoutToggle);applyPanoramic();
 let cameraTouch=null;const cameraArea=$('cameras');cameraArea.addEventListener('touchstart',e=>{if(mobileLayout.matches||e.touches.length!==1||e.target.closest('button,video')||e.target.closest('.is-mini')){cameraTouch=null;return}cameraTouch={x:e.touches[0].clientX,y:e.touches[0].clientY}},{passive:true});cameraArea.addEventListener('touchcancel',()=>{cameraTouch=null},{passive:true});cameraArea.addEventListener('touchend',e=>{const start=cameraTouch;cameraTouch=null;if(!start||!e.changedTouches.length)return;const dx=e.changedTouches[0].clientX-start.x,dy=e.changedTouches[0].clientY-start.y;if(Math.abs(dx)<45||Math.abs(dx)<Math.abs(dy)*1.5)return;const i=cfg.cameras.findIndex(c=>c.code===activeCamera),next=cfg.cameras[i+(dx<0?1:-1)];if(next)selectCamera(next.code)},{passive:true});cameraArea.style.touchAction='pan-y';selectCamera(activeCamera,false);applyMobileLayout();
