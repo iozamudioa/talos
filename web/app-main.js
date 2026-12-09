@@ -211,6 +211,13 @@ const cameraTabs=new Map();
 function playActiveCamera(){if(document.hidden||sessionRevoked)return;const c=cards.get(activeCamera);if(c&&!c.video&&!c.button.disabled)c.button.click()}
 function selectCamera(code,autoplay=true){if(!cards.has(code))return;const previous=cards.get(activeCamera);if(previous&&activeCamera!==code)stop(previous);activeCamera=code;try{localStorage.setItem(ACTIVE_CAMERA_KEY,code)}catch{}for(const [key,c] of cards){c.card.style.display=key===code?'':'none';c.card.classList.toggle('is-mini',false);cameraTabs.get(key)?.setAttribute('aria-pressed',String(key===code));if(cameraTabs.has(key))cameraTabs.get(key).style.opacity=key===code?'1':'.55'}scheduleMiniPlayers();if(autoplay)playActiveCamera()}
 for(const camera of cfg.cameras){const tab=document.createElement('button');tab.type='button';tab.textContent=camera.name;tab.onclick=()=>selectCamera(camera.code);cameraTabs.set(camera.code,tab);cameraNav.append(tab)}
+const layoutToggle=document.createElement('button');
+layoutToggle.type='button';layoutToggle.className='camera-layout-toggle';
+const PANORAMIC_KEY='talos.panoramic';
+let panoramic=false;try{panoramic=localStorage.getItem(PANORAMIC_KEY)==='true'}catch{}
+function applyPanoramic(){document.body.classList.toggle('talos-panoramic',panoramic);layoutToggle.textContent=panoramic?'↙ Modo normal':'↗ Modo panorámico';layoutToggle.setAttribute('aria-pressed',String(panoramic));scheduleMiniPlayers()}
+layoutToggle.onclick=()=>{panoramic=!panoramic;try{localStorage.setItem(PANORAMIC_KEY,String(panoramic))}catch{}applyPanoramic()};
+cameraNav.append(layoutToggle);applyPanoramic();
 let cameraTouch=null;const cameraArea=$('cameras');cameraArea.addEventListener('touchstart',e=>{if(e.touches.length!==1||e.target.closest('button,video')||e.target.closest('.is-mini')){cameraTouch=null;return}cameraTouch={x:e.touches[0].clientX,y:e.touches[0].clientY}},{passive:true});cameraArea.addEventListener('touchcancel',()=>{cameraTouch=null},{passive:true});cameraArea.addEventListener('touchend',e=>{const start=cameraTouch;cameraTouch=null;if(!start||!e.changedTouches.length)return;const dx=e.changedTouches[0].clientX-start.x,dy=e.changedTouches[0].clientY-start.y;if(Math.abs(dx)<45||Math.abs(dx)<Math.abs(dy)*1.5)return;const i=cfg.cameras.findIndex(c=>c.code===activeCamera),next=cfg.cameras[i+(dx<0?1:-1)];if(next)selectCamera(next.code)},{passive:true});cameraArea.style.touchAction='pan-y';selectCamera(activeCamera,false);
 let gallery=[],photoIndex=0,photoFocus=null,touchStart=null,gallerySession=0,galleryLoading=false,loading=null;
 for(let hour=0;hour<24;hour++){const label=String(hour).padStart(2,'0');$('hour').add(new Option(`${label}:00–${label}:59`,String(hour)))}
