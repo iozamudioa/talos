@@ -187,3 +187,13 @@ main>h1{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hi
 @media(max-width:600px){#talos-about{padding:18px}#talos-about h2{font-size:24px}}
 
 #photo #close,#close-timelapse,#close-talos-about{display:grid;place-items:center;flex-shrink:0;width:40px;height:40px;min-width:40px;min-height:40px;padding:0;font:28px system-ui,sans-serif}
+
+/* Desktop panoramic camera layout */
+.camera-layout-toggle{display:none}
+@media(min-width:960px){
+ .camera-layout-toggle{display:inline-flex;align-items:center;gap:6px;margin-left:8px}
+ .camera-layout-toggle[aria-pressed="true"]{border-color:#8bcbb7;color:#8bcbb7}
+ body.talos-panoramic main{grid-template-columns:minmax(0,1fr);row-gap:16px;max-width:1800px}
+ body.talos-panoramic main>section:first-of-type,body.talos-panoramic main>section:nth-of-type(2){grid-column:1}
+ body.talos-panoramic #events{grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr))}
+}
