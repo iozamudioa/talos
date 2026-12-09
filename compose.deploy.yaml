@@ -68,7 +68,7 @@ services:
       TIMELAPSE_DIR: /data/timelapses
       TIMELAPSE_DAILY_ENABLED: ${TIMELAPSE_DAILY_ENABLED:-true}
       TIMELAPSE_TIMEZONE: ${TIMELAPSE_TIMEZONE:-America/Mexico_City}
-      TIMELAPSE_CAMERAS: ${TIMELAPSE_CAMERAS:-saloncito}
+      TIMELAPSE_CAMERAS: ${TIMELAPSE_CAMERAS:-saloncito,patio}
       VAAPI_DEVICE: /dev/dri/renderD128
       LIBVA_DRIVER_NAME: radeonsi
       PUBLIC_ORIGIN: https://talos.ioza.dev
