@@ -180,10 +180,10 @@ function screenshotButton(video,camera,report){
 }
 function stop(c){setCameraLive(c,false);c.recording?.setVideo(null);c.screenshot?.remove();c.screenshot=null;clearTimeout(c.liveTimer);c.liveTimer=null;if(c.liveAbort){c.liveAbort.abort();c.liveAbort=null}if(c.rtc){c.rtc.ontrack=c.rtc.onconnectionstatechange=null;c.rtc.close();c.rtc=null}c.card.classList.remove('is-mini');c.request++;if(c.video){const v=c.video;c.video=null;v.onpause=v.onerror=v.onplaying=v.onwaiting=v.onstalled=null;v.pause();if(v.srcObject){for(const track of v.srcObject.getTracks())track.stop();v.srcObject=null}v.removeAttribute('src');v.load();v.remove()}c.img.hidden=false;c.button.hidden=false;c.button.disabled=false;c.button.textContent='▶';c.button.setAttribute('aria-label',`Ver en vivo: ${c.name}`);scheduleMiniPlayers()}
 for(const camera of cfg.cameras){
- const opt=new Option(camera.name,camera.code);$('filter').add(opt);
+ if(camera.history!==false){const opt=new Option(camera.name,camera.code);$('filter').add(opt);}
  const card=document.createElement('article');card.className='card';
  const media=document.createElement('div');media.className='media';
- const img=document.createElement('img');img.alt=`Última captura de ${camera.name}`;
+ const img=document.createElement('img');img.alt=camera.history===false?`Pulsa play para ver ${camera.name} en vivo`:`Última captura de ${camera.name}`;
  const name=document.createElement('strong');name.className='camera-name';name.textContent=camera.name;
  const button=document.createElement('button');button.className='camera-play';button.type='button';button.textContent='▶';button.setAttribute('aria-label',`Ver en vivo: ${camera.name}`);
  const miniClose=document.createElement('button');miniClose.className='camera-mini-close';miniClose.type='button';miniClose.textContent='×';miniClose.setAttribute('aria-label',`Cerrar cámara flotante: ${camera.name}`);media.append(img,name,button,miniClose);card.append(media);$('cameras').append(card);
@@ -257,7 +257,7 @@ async function eventPage(camera,page,g,date,hour){
  }
  const start=page*cfg.pageSize;return {content:filtered.slice(start,start+cfg.pageSize),totalElements:filtered.length,hasNext:start+cfg.pageSize<filtered.length};
 }
-function selectedCameras(){return cfg.cameras.filter(c=>!$('filter').value||c.code===$('filter').value)}
+function selectedCameras(){return cfg.cameras.filter(c=>c.history!==false&&(!$('filter').value||c.code===$('filter').value))}
 function hasMoreEvents(){return selectedCameras().some(c=>!pages.get(c.code)?.done)}
 function updateEventTotal(){const selected=selectedCameras();$('event-total').textContent=selected.every(c=>totals.has(c.code))?`· ${selected.reduce((sum,c)=>sum+totals.get(c.code),0).toLocaleString('es-MX')} eventos`:'· Consultando…'}
 function galleryControls(message=''){const more=hasMoreEvents(),selected=selectedCameras(),total=selected.every(c=>totals.has(c.code))?selected.reduce((sum,c)=>sum+totals.get(c.code),0):null;$('previous').disabled=galleryLoading||photoIndex===0;$('next').disabled=galleryLoading||(photoIndex===gallery.length-1&&!more);$('photo-count').textContent=message||`${photoIndex+1} / ${total===null?'…':total.toLocaleString('es-MX')} eventos${!more?' · Fin de eventos':''}`}
@@ -376,7 +376,7 @@ async function latestEventDate(cameras,g){
  const latest=results.flatMap(data=>data.content).reduce((current,e)=>!current||Date.parse(e.createdAt)>Date.parse(current.createdAt)?e:current,null);
  return latest?eventDate(latest.createdAt):null;
 }
-async function loadPage(reset=false,allowFallback=true){const g=reset?++generation:generation;gridFetching=true;if(reset){gridPage=0;gridMoving=false;if($('photo').open)$('photo').close();pages.clear();totals.clear();hourlyEvents.clear();events=[];resetEventImages();for(const camera of cfg.cameras)photo(`/api/cameras/${enc(camera.code)}/latest`,cards.get(camera.code).img)}updateEventTotal();gridControls();const selected=selectedCameras(),date=$('date').value,hour=$('hour').value;if(hour!=='')setStatus('Buscando eventos de esta hora…');const results=await Promise.allSettled(selected.map(async camera=>{const p=pages.get(camera.code)||{page:0,done:false};if(p.done)return null;const data=await eventPage(camera,p.page,g,date,hour);return {camera,p,data}}));if(g!==generation)return false;for(const r of results)if(r.status==='fulfilled'&&r.value){const {camera,p,data}=r.value;totals.set(camera.code,data.totalElements);pages.set(camera.code,{page:p.page+1,done:!data.hasNext});for(const e of data.content)if(!events.some(x=>x.camera.code===camera.code&&x.imageId===e.imageId))events.push({...e,camera})}const errors=results.filter(r=>r.status==='rejected');
+async function loadPage(reset=false,allowFallback=true){const g=reset?++generation:generation;gridFetching=true;if(reset){gridPage=0;gridMoving=false;if($('photo').open)$('photo').close();pages.clear();totals.clear();hourlyEvents.clear();events=[];resetEventImages();for(const camera of cfg.cameras.filter(c=>c.history!==false))photo(`/api/cameras/${enc(camera.code)}/latest`,cards.get(camera.code).img)}updateEventTotal();gridControls();const selected=selectedCameras(),date=$('date').value,hour=$('hour').value;if(hour!=='')setStatus('Buscando eventos de esta hora…');const results=await Promise.allSettled(selected.map(async camera=>{const p=pages.get(camera.code)||{page:0,done:false};if(p.done)return null;const data=await eventPage(camera,p.page,g,date,hour);return {camera,p,data}}));if(g!==generation)return false;for(const r of results)if(r.status==='fulfilled'&&r.value){const {camera,p,data}=r.value;totals.set(camera.code,data.totalElements);pages.set(camera.code,{page:p.page+1,done:!data.hasNext});for(const e of data.content)if(!events.some(x=>x.camera.code===camera.code&&x.imageId===e.imageId))events.push({...e,camera})}const errors=results.filter(r=>r.status==='rejected');
 if(reset&&allowFallback&&date&&hour===''&&!errors.length&&selected.length&&selected.every(c=>totals.get(c.code)===0)){
  try{
   setStatus('Sin eventos en este día. Buscando el último evento…');
@@ -427,7 +427,7 @@ async function shareTimelapse(job){
 
 let timelapseDeletePending=false;
 let timelapseTimer=null,timelapseListVersion=0;
-for(const camera of cfg.cameras)$('timelapse-camera').add(new Option(camera.name,camera.code));
+for(const camera of cfg.cameras.filter(c=>c.history!==false))$('timelapse-camera').add(new Option(camera.name,camera.code));
 function timelapseCreationSpeed(fps){const label={6:'Baja',12:'Media',24:'Alta'}[fps];return label?`${label} · ${fps} fotos/s`:`${fps} fotos/s`}
 function timelapseLocalValue(date){return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}T${String(date.getHours()).padStart(2,'0')}:${String(date.getMinutes()).padStart(2,'0')}`}
 
