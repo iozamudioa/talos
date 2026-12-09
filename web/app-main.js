@@ -226,8 +226,8 @@ for(const camera of cfg.cameras){
 const cameraNav=document.createElement('div');cameraNav.setAttribute('aria-label','Seleccionar cámara');cameraNav.style.cssText='display:flex;justify-content:center;gap:12px;margin:8px 0';$('cameras').after(cameraNav);
 const cameraTabs=new Map();
 const mobileLayout=matchMedia('(max-width: 767px)');
-let mobileTab='cameras',mobilePlayback='single';
-try{if(localStorage.getItem('talos.mobileTab')==='events')mobileTab='events'}catch{}
+let mobileTab='cameras',mobilePlayback='all';
+// Always open the mobile surveillance dashboard on Cameras.
 const mobileNav=document.createElement('nav');mobileNav.className='mobile-bottom-nav';mobileNav.setAttribute('aria-label','Navegación móvil');
 const mobileButtons=new Map();
 for(const [key,label,path] of [['cameras','Cámaras','M3 5h12v14H3z M15 10l6-4v12l-6-4'],['events','Eventos','M3 12a9 9 0 1 0 3-7 M3 3v6h6 M12 7v5l3 2']]){
