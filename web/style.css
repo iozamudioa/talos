@@ -197,3 +197,17 @@ main>h1{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hi
  body.talos-panoramic main>section:first-of-type,body.talos-panoramic main>section:nth-of-type(2){grid-column:1}
  body.talos-panoramic #events{grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr))}
 }
+
+/* Mobile-only fixed bottom navigation and camera list */
+.mobile-bottom-nav,.mobile-play-all{display:none}
+@media(max-width:767px){
+ body.talos-mobile main{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
+ body.talos-mobile .camera-selector{display:none!important}
+ body.talos-mobile .cameras{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+ body.talos-mobile:not(.talos-mobile-events) main>section:nth-of-type(2),
+ body.talos-mobile-events main>section:first-of-type{display:none}
+ .mobile-play-all{display:block;margin:0 0 12px auto;min-height:44px}
+ .mobile-bottom-nav{position:fixed;bottom:calc(12px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);z-index:110;display:flex;gap:6px;width:min(360px,calc(100% - 32px));padding:6px;border:1px solid #405166;border-radius:32px;background:#202b36f5;box-shadow:0 8px 28px #0009;box-sizing:border-box}
+ .mobile-bottom-nav button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:52px;padding:5px 12px;border:0;border-radius:26px;background:transparent;color:#a4b0bf;font:13px system-ui,sans-serif}
+ .mobile-bottom-nav button[aria-pressed="true"]{background:#34483f;color:#8bcbb7}
+}
