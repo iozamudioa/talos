@@ -48,12 +48,12 @@ async function photo(path,img){
   img.dataset.eventImage=String(cached);urls.add(url);img.src=url;
  }catch{if(photoRequests.get(img)===request)img.alt='Captura no disponible'}
 }
-let miniFrame=0;
+let miniFrame=0,activeCamera=cfg.cameras[0]?.code;
 function syncMiniPlayers(){
  miniFrame=0;let occupied=false;
  for(const c of cards.values()){
   const rect=c.card.getBoundingClientRect();if(rect.bottom>0)c.miniDismissed=false;
-  const floating=!occupied&&!c.miniDismissed&&rect.bottom<=0&&!document.hidden&&!document.fullscreenElement;
+  const floating=c===cards.get(activeCamera)&&!occupied&&!c.miniDismissed&&rect.bottom<=0&&!document.hidden&&!document.fullscreenElement;
   c.card.classList.toggle('is-mini',floating);if(floating)occupied=true;
  }
 }
@@ -204,6 +204,11 @@ for(const camera of cfg.cameras){
   }catch(e){if(request===c.request){stop(c);setStatus(e.message)}}
  };
 }
+const cameraNav=document.createElement('div');cameraNav.setAttribute('aria-label','Seleccionar cámara');cameraNav.style.cssText='display:flex;justify-content:center;gap:12px;margin:8px 0';$('cameras').after(cameraNav);
+const cameraTabs=new Map();
+function selectCamera(code){if(!cards.has(code))return;const previous=cards.get(activeCamera);if(previous&&activeCamera!==code)stop(previous);activeCamera=code;for(const [key,c] of cards){c.card.style.display=key===code?'':'none';c.card.classList.toggle('is-mini',false);cameraTabs.get(key)?.setAttribute('aria-pressed',String(key===code));if(cameraTabs.has(key))cameraTabs.get(key).style.opacity=key===code?'1':'.55'}scheduleMiniPlayers()}
+for(const camera of cfg.cameras){const tab=document.createElement('button');tab.type='button';tab.textContent=camera.name;tab.onclick=()=>selectCamera(camera.code);cameraTabs.set(camera.code,tab);cameraNav.append(tab)}
+let cameraTouch=null;const cameraArea=$('cameras');cameraArea.addEventListener('touchstart',e=>{if(e.touches.length!==1||e.target.closest('button,video')||e.target.closest('.is-mini')){cameraTouch=null;return}cameraTouch={x:e.touches[0].clientX,y:e.touches[0].clientY}},{passive:true});cameraArea.addEventListener('touchcancel',()=>{cameraTouch=null},{passive:true});cameraArea.addEventListener('touchend',e=>{const start=cameraTouch;cameraTouch=null;if(!start||!e.changedTouches.length)return;const dx=e.changedTouches[0].clientX-start.x,dy=e.changedTouches[0].clientY-start.y;if(Math.abs(dx)<45||Math.abs(dx)<Math.abs(dy)*1.5)return;const i=cfg.cameras.findIndex(c=>c.code===activeCamera),next=cfg.cameras[i+(dx<0?1:-1)];if(next)selectCamera(next.code)},{passive:true});cameraArea.style.touchAction='pan-y';selectCamera(activeCamera);
 let gallery=[],photoIndex=0,photoFocus=null,touchStart=null,gallerySession=0,galleryLoading=false,loading=null;
 for(let hour=0;hour<24;hour++){const label=String(hour).padStart(2,'0');$('hour').add(new Option(`${label}:00–${label}:59`,String(hour)))}
 const dailyCache=new Map(),DAILY_CACHE_PREFIX='talos:event-pages:v1:',DAILY_CACHE_LIMIT=7;
