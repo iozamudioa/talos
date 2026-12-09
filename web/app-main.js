@@ -102,7 +102,7 @@ async function startLiveRTC(c,video,camera,request){
   if(!current())return;
   if(event.streams?.[0])video.srcObject=event.streams[0];
   else{if(!video.srcObject)video.srcObject=new MediaStream();if(!video.srcObject.getTracks().includes(event.track))video.srcObject.addTrack(event.track)}
-  video.play().catch(()=>{if(current())setStatus('Pulsa reproducir para iniciar el video.')});
+  video.play().catch(()=>{/* Native video controls remain available if autoplay is blocked. */});
  };
  pc.onconnectionstatechange=()=>{
   if(!current())return;
@@ -202,7 +202,7 @@ for(const camera of cfg.cameras){
  if(camera.history!==false){const opt=new Option(camera.name,camera.code);$('filter').add(opt);}
  const card=document.createElement('article');card.className='card';
  const media=document.createElement('div');media.className='media';
- const img=document.createElement('img');img.alt=camera.history===false?`Pulsa play para ver ${camera.name} en vivo`:`Última captura de ${camera.name}`;
+ const img=document.createElement('img');img.alt=camera.history===false?'':`Última captura de ${camera.name}`;
  const name=document.createElement('strong');name.className='camera-name';name.textContent=camera.name;
  const button=document.createElement('button');button.className='camera-play';button.type='button';button.textContent='▶';button.setAttribute('aria-label',`Ver en vivo: ${camera.name}`);
  const miniClose=document.createElement('button');miniClose.className='camera-mini-close';miniClose.type='button';miniClose.textContent='×';miniClose.setAttribute('aria-label',`Cerrar cámara flotante: ${camera.name}`);media.append(img,name,button,miniClose);card.append(media);$('cameras').append(card);
