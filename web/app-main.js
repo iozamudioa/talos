@@ -103,45 +103,45 @@ async function startLiveRTC(c,video,camera,request){
 
 function recordingControl(camera,report){
  const button=document.createElement('button');button.type='button';button.className='camera-record';button.hidden=true;
- const reset=document.createElement('button');reset.type='button';reset.className='camera-record-new';reset.hidden=true;reset.textContent='Nueva grabación';
- let video=null,recorder=null,chunks=[],bytes=0,file=null,url=null,timer=null,started=0,stopping=false;
- const icons={record:'<circle cx="12" cy="12" r="7"/>',stop:'<path d="M6 6h12v12H6z"/>',save:'<path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/>'};
+ let video=null,recorder=null,chunks=[],bytes=0,timer=null,started=0,stopping=false;
+ const downloads=new Set();
  const supported=()=>typeof MediaRecorder!=='undefined';
  function update(){
   const recording=!!recorder,seconds=Math.floor((Date.now()-started)/1000),elapsed=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
-  const label=recording?(stopping?'Preparando grabación…':'Detener grabación · '+elapsed):file?'Guardar grabación en el dispositivo':supported()?'Grabar video en el dispositivo':'Este navegador no permite grabar video';
-  button.title=label;button.setAttribute('aria-label',label);button.setAttribute('aria-pressed',String(recording));button.classList.toggle('is-recording',recording);button.disabled=stopping||!supported();button.hidden=!video&&!recording&&!file;
-  button.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="currentColor">'+icons[recording?'stop':file?'save':'record']+'</svg>'+(recording?'<span>'+elapsed+'</span>':'');
-  reset.hidden=!file;reset.disabled=!video;
+  const label=recording?(stopping?'Preparando descarga…':'Detener y descargar grabación · '+elapsed):supported()?'Grabar video en el dispositivo':'Este navegador no permite grabar video';
+  button.title=label;button.setAttribute('aria-label',label);button.setAttribute('aria-pressed',String(recording));button.classList.toggle('is-recording',recording);button.disabled=stopping||!supported();button.hidden=!video&&!recording;
+  button.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="currentColor"><circle cx="12" cy="12" r="7"/></svg>';
  }
- function clearFile(){if(url)URL.revokeObjectURL(url);url=null;file=null;chunks=[];bytes=0}
+ function clearChunks(){chunks=[];bytes=0}
  function finish(){if(recorder&&recorder.state!=='inactive'&&!stopping){stopping=true;recorder.stop();update()}}
  button.onclick=e=>{
   e.stopPropagation();if(sessionRevoked)return;
   if(recorder){finish();return}
-  if(file){const a=document.createElement('a');a.href=url;a.download=file.name;document.body.append(a);a.click();a.remove();report('Descarga de la grabación iniciada.');return}
   try{
    if(!supported())throw Error('Este navegador no permite grabar video.');
    const stream=video?.srcObject;
    if(video?.readyState<2||!stream?.getVideoTracks().some(track=>track.readyState==='live'))throw Error('Espera a que la transmisión esté lista.');
    const mime=['video/mp4','video/webm;codecs=vp8,opus','video/webm'].find(type=>MediaRecorder.isTypeSupported(type));
-   const next=new MediaRecorder(stream,mime?{mimeType:mime}:{});clearFile();recorder=next;stopping=false;started=Date.now();
+   const next=new MediaRecorder(stream,mime?{mimeType:mime}:{});clearChunks();recorder=next;stopping=false;started=Date.now();
    const stamp=new Date(started).toISOString().replace(/[:.]/g,'-'),name='talos-'+String(camera()).replace(/[^a-zA-Z0-9_-]/g,'-')+'-'+stamp;
-   next.ondataavailable=event=>{if(!sessionRevoked&&event.data.size){chunks.push(event.data);bytes+=event.data.size;if(bytes>=128*1024*1024){report('Grabación detenida al alcanzar 128 MB. Pulsa guardar para descargarla.');finish()}}};
+   next.ondataavailable=event=>{if(!sessionRevoked&&event.data.size){chunks.push(event.data);bytes+=event.data.size;if(bytes>=128*1024*1024){report('Descargando grabación al alcanzar 128 MB.');finish()}}};
    next.onerror=()=>{report('La grabación se interrumpió. Se conservará el video recibido.');finish()};
    next.onstop=()=>{
     clearInterval(timer);timer=null;recorder=null;stopping=false;
-    if(!sessionRevoked&&chunks.length){const type=next.mimeType||chunks[0].type||'video/webm';file=new File(chunks,name+(type.includes('mp4')?'.mp4':'.webm'),{type});chunks=[];url=URL.createObjectURL(file);report('Grabación lista. Pulsa el icono de guardar para descargarla.')}else clearFile();
-    update();
+    try{
+     if(!sessionRevoked&&chunks.length){
+      const type=next.mimeType||chunks[0].type||'video/webm',file=new File(chunks,name+(type.includes('mp4')?'.mp4':'.webm'),{type});
+      const url=URL.createObjectURL(file),a=document.createElement('a');downloads.add(url);a.href=url;a.download=file.name;document.body.append(a);
+      try{a.click();report('Descarga de la grabación iniciada.')}finally{a.remove();setTimeout(()=>{URL.revokeObjectURL(url);downloads.delete(url)},30000)}
+     }
+    }catch(error){report('No se pudo iniciar la descarga: '+error.message)}
+    finally{clearChunks();update()}
    };
    next.start(1000);timer=setInterval(update,1000);update();report('Grabando en este dispositivo…');
-  }catch(error){recorder=null;stopping=false;clearInterval(timer);timer=null;clearFile();update();report(error.message)}
+  }catch(error){recorder=null;stopping=false;clearInterval(timer);timer=null;clearChunks();update();report(error.message)}
  };
- // Saving keeps the file available for another attempt (mobile browsers may open
- // a preview). A new recording is explicitly requested with a separate control.
- reset.onclick=e=>{e.stopPropagation();if(sessionRevoked||!video)return;clearFile();update();button.click()};
- const element=document.createElement('div');element.className='camera-record-controls';element.append(button,reset);
- return {element,setVideo(value){if(!value)finish();video=value;update()},discard(){finish();clearFile();video=null;update()}};
+ const element=document.createElement('div');element.className='camera-record-controls';element.append(button);
+ return {element,setVideo(value){if(!value)finish();video=value;update()},discard(){finish();clearChunks();for(const url of downloads)URL.revokeObjectURL(url);downloads.clear();video=null;update()}};
 }
 function screenshotButton(video,camera,report){
  const button=document.createElement('button');button.type='button';button.title='Capturar y compartir imagen';button.setAttribute('aria-label',button.title);
