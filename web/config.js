@@ -1,1 +1,1 @@
-window.TALOS = { cameras: [{code:'saloncito',name:'Saloncito',stream:'saloncito'},{code:'patio',name:'Patio',stream:'patio',history:false}], audienceLoginUrl:'https://bastion.ioza.dev/audience', returnParameter:'returnTo', pageSize:12 };
+window.TALOS = { cameras: [{code:'saloncito',name:'Saloncito',stream:'saloncito'},{code:'patio',name:'Patio',stream:'patio',history:false},{code:'london',name:'London',stream:'london',history:false}], audienceLoginUrl:'https://bastion.ioza.dev/audience', returnParameter:'returnTo', pageSize:12 };
