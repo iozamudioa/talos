@@ -88,7 +88,9 @@
 .camera-mini-close{display:none}
 .camera-record-controls{position:absolute;top:8px;right:54px;z-index:5;display:flex;align-items:center;gap:4px}
 .camera-record{height:38px;width:38px;padding:7px;display:grid;place-items:center;border-radius:8px;background:#10151cdd;color:white;border:1px solid #64748b}
-.camera-record.is-recording{color:#ff566c;border-color:#ff8191}
+.camera-record.is-recording{width:auto;display:flex;gap:5px;color:#ff566c;border-color:#ff8191}
+.recording-time{color:#fff;font:12px system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.card.is-mini .media:has(.camera-record.is-recording) .camera-name{display:none}
 .camera-record[hidden]{display:none}
 .card.is-mini .camera-mini-close{display:grid;place-items:center;position:absolute;top:5px;left:5px;z-index:4;width:32px;height:32px;padding:0;border-radius:50%;background:#10151cd9;color:#fff;font:24px system-ui,sans-serif}
 .card.is-mini .camera-name{top:6px;left:42px;max-width:calc(100% - 92px);padding:2px 6px;font-size:13px}

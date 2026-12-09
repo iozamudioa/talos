@@ -110,7 +110,7 @@ function recordingControl(camera,report){
   const recording=!!recorder,seconds=Math.floor((Date.now()-started)/1000),elapsed=String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0');
   const label=recording?(stopping?'Preparando descarga…':'Detener y descargar grabación · '+elapsed):supported()?'Grabar video en el dispositivo':'Este navegador no permite grabar video';
   button.title=label;button.setAttribute('aria-label',label);button.setAttribute('aria-pressed',String(recording));button.classList.toggle('is-recording',recording);button.disabled=stopping||!supported();button.hidden=!video&&!recording;
-  button.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="currentColor"><circle cx="12" cy="12" r="7"/></svg>';
+  button.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="currentColor"><circle cx="12" cy="12" r="7"/></svg>'+(recording?'<span class="recording-time" aria-hidden="true">'+elapsed+'</span>':'');
  }
  function clearChunks(){chunks=[];bytes=0}
  function finish(){if(recorder&&recorder.state!=='inactive'&&!stopping){stopping=true;recorder.stop();update()}}
