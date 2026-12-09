@@ -164,7 +164,7 @@ def main():
     volume_lock = open(store.root / ".worker.lock", "a")
     fcntl.flock(volume_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     store.recover()
-    cameras = {camera.strip() for camera in os.getenv("TIMELAPSE_CAMERAS", "saloncito").split(",")}
+    cameras = {camera.strip() for camera in os.getenv("TIMELAPSE_CAMERAS", "saloncito,patio").split(",")}
     from core import CODE
     if not cameras or not all(CODE.fullmatch(camera) for camera in cameras):
         raise ValueError("TIMELAPSE_CAMERAS no válido.")

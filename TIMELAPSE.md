@@ -28,7 +28,7 @@ Woodpecker construye y publica las imágenes de Talos y talos-timelapse con el m
 Variables opcionales de .env:
 ```dotenv
 AMD_RENDER_DEVICE=/dev/dri/renderD128
-TIMELAPSE_CAMERAS=saloncito
+TIMELAPSE_CAMERAS=saloncito,patio
 TALOS_DATA_DIR=/home/iozamudioa/docker/talos/data
 ```
 
