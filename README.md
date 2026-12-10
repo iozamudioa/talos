@@ -62,6 +62,8 @@ Tres recorridos. Tres toques. Cero premios en efectivo.
 
 ## Cómo se conecta todo
 
+La arquitectura técnica del MVP, con los diagramas de comunicación, seguridad, video, eventos y despliegue, está documentada en [ARCHITECTURE.md](ARCHITECTURE.md).
+
 ~~~mermaid
 flowchart LR
     U[Navegador / PWA] --> N[NPM · HTTPS]
@@ -150,6 +152,7 @@ La prueba de GPU debe indicar **available: True** y **h264_vaapi**. Un contenedo
 
 | Tema | Documento |
 | --- | --- |
+| Arquitectura técnica y alcance del MVP | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | Bastion, catálogo, sesión y archivos públicos | [SECURITY.md](SECURITY.md) |
 | Despliegue y Woodpecker | [DEPLOYMENT.md](DEPLOYMENT.md) |
 | WebRTC y LAN/VPN | [WEBRTC.md](WEBRTC.md) |
