@@ -234,6 +234,23 @@ const cameraNav=document.createElement('div');cameraNav.setAttribute('aria-label
 const cameraTabs=new Map();
 const mobileLayout=matchMedia('(max-width: 767px)');
 let mobileTab='cameras',mobilePlayback='all';
+const MOBILE_GRID_KEY='talos.mobileGrid';
+let mobileGrid=false;try{mobileGrid=localStorage.getItem(MOBILE_GRID_KEY)==='true'}catch{}
+const mobileGridToggle=document.createElement('button');
+mobileGridToggle.type='button';
+mobileGridToggle.style.cssText='align-items:center;justify-content:center;width:44px;height:44px;flex:0 0 auto;margin-left:auto;padding:10px;background:transparent';
+logoutButton.before(mobileGridToggle);
+function updateMobileGridToggle(){
+ const visible=mobileLayout.matches&&mobileTab==='cameras';
+ mobileGridToggle.style.display=visible?'inline-flex':'none';
+ logoutButton.style.marginLeft=visible?'0':'auto';
+ const label=mobileGrid?'Ver cámaras en lista':'Ver cámaras en cuadrícula';
+ mobileGridToggle.title=label;mobileGridToggle.setAttribute('aria-label',label);
+ mobileGridToggle.setAttribute('aria-pressed',String(mobileGrid));
+ mobileGridToggle.innerHTML='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(mobileGrid?'M4 4h16v6H4z M4 14h16v6H4z':'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z')+'"/></svg>';
+}
+mobileGridToggle.onclick=()=>{mobileGrid=!mobileGrid;try{localStorage.setItem(MOBILE_GRID_KEY,String(mobileGrid))}catch{}applyCameraVisibility()};
+
 // Always open the mobile surveillance dashboard on Cameras.
 const mobileNav=document.createElement('nav');mobileNav.className='mobile-bottom-nav';mobileNav.setAttribute('aria-label','Navegación móvil');
 const mobileButtons=new Map();
@@ -258,7 +275,7 @@ layoutToggle.type='button';layoutToggle.className='camera-layout-toggle';
 const PANORAMIC_KEY='talos.panoramic';
 let panoramic=false;try{panoramic=localStorage.getItem(PANORAMIC_KEY)==='true'}catch{}
 const carouselControls=document.createElement('div');carouselControls.style.cssText='display:flex;align-items:center;justify-content:center;gap:16px;margin:8px 0';const carouselLabel=document.createElement('span');carouselLabel.setAttribute('aria-live','polite');for(const [step,label] of [[-1,'‹'],[1,'›']]){const b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('aria-label',step<0?'Cámara anterior':'Cámara siguiente');b.onclick=()=>{const keys=[...cards.keys()];if(keys.length)selectCamera(keys[(keys.indexOf(activeCamera)+step+keys.length)%keys.length],false)};if(step<0)carouselControls.append(b,carouselLabel);else carouselControls.append(b)}cameraNav.before(carouselControls);
-function applyCameraVisibility(){const carousel=panoramic&&!mobileLayout.matches;carouselControls.style.display=carousel?'flex':'none';carouselLabel.textContent=cards.get(activeCamera)?.name||'';for(const [key,c] of cards){const hidden=carousel&&key!==activeCamera;c.card.classList.toggle('carousel-hidden',hidden);c.card.style.cssText=hidden?'position:absolute;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;clip-path:inset(50%)':'';c.card.inert=hidden;if(!hidden&&c.video?.paused)c.video.play().catch(()=>{})}for(const tab of cameraTabs.values())tab.style.display='none';$('cameras').style.gridTemplateColumns='minmax(0,1fr)'}
+function applyCameraVisibility(){const carousel=panoramic&&!mobileLayout.matches;carouselControls.style.display=carousel?'flex':'none';carouselLabel.textContent=cards.get(activeCamera)?.name||'';for(const [key,c] of cards){const hidden=carousel&&key!==activeCamera;c.card.classList.toggle('carousel-hidden',hidden);c.card.style.cssText=hidden?'position:absolute;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;clip-path:inset(50%)':'';c.card.inert=hidden;if(!hidden&&c.video?.paused)c.video.play().catch(()=>{})}for(const tab of cameraTabs.values())tab.style.display='none';$('cameras').style.gridTemplateColumns=mobileLayout.matches&&mobileGrid?'repeat(2,minmax(0,1fr))':'minmax(0,1fr)';updateMobileGridToggle()}
 function applyPanoramic(){document.body.classList.toggle('talos-panoramic',panoramic);layoutToggle.textContent=panoramic?'↙ Modo normal':'↗ Modo panorámico';layoutToggle.setAttribute('aria-pressed',String(panoramic));applyCameraVisibility();scheduleMiniPlayers()}
 layoutToggle.onclick=()=>{panoramic=!panoramic;try{localStorage.setItem(PANORAMIC_KEY,String(panoramic))}catch{}applyPanoramic()};
 cameraNav.append(layoutToggle);applyPanoramic();
