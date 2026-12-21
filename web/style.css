@@ -217,3 +217,19 @@ header{position:sticky;top:0;z-index:120;background:#10151c}
 html:has(dialog[open]),body:has(dialog[open]){overflow:hidden;overscroll-behavior:none}
 dialog[open]{overscroll-behavior:contain;overflow:auto;max-height:calc(100dvh - 24px)}
 #talos-about .talos-about-version{margin:18px 0 0;padding-top:12px;border-top:1px solid #2b3744;color:#9ba9b8;font-size:12px}
+
+/* Compact overlays only in the mobile two-column camera view. */
+body.talos-mobile #cameras[style*="repeat(2"] .card{min-width:0}
+body.talos-mobile #cameras[style*="repeat(2"] .media{container-type:inline-size}
+body.talos-mobile #cameras[style*="repeat(2"] .camera-name{top:5px;left:5px;max-width:calc(100% - 72px);padding:3px 5px;font-size:clamp(10px,7cqw,14px);line-height:1.2;border-radius:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.talos-mobile #cameras[style*="repeat(2"] .card.is-live .camera-name::after{width:5px;height:5px;margin-left:4px}
+body.talos-mobile #cameras[style*="repeat(2"] .camera-record-controls{top:5px;right:36px;gap:2px}
+body.talos-mobile #cameras[style*="repeat(2"] .camera-record,
+body.talos-mobile #cameras[style*="repeat(2"] .media>button[aria-label="Capturar y compartir imagen"]{width:28px!important;height:28px!important;padding:4px!important;border-radius:5px!important}
+body.talos-mobile #cameras[style*="repeat(2"] .media>button[aria-label="Capturar y compartir imagen"]{top:5px!important;right:5px!important}
+body.talos-mobile #cameras[style*="repeat(2"] .camera-record svg,
+body.talos-mobile #cameras[style*="repeat(2"] .media>button[aria-label="Capturar y compartir imagen"] svg{width:16px;height:16px}
+body.talos-mobile #cameras[style*="repeat(2"] .camera-record.is-recording{width:auto!important;font-size:10px;gap:2px}
+body.talos-mobile #cameras[style*="repeat(2"] .media:has(.camera-record.is-recording) .camera-name{top:36px}
+body.talos-mobile #cameras[style*="repeat(2"] .media>span[style*="monospace"]{font-size:clamp(7px,4.5cqw,10px)!important}
+body.talos-mobile #cameras[style*="repeat(2"] .camera-play{width:40px;height:40px;font-size:18px}
