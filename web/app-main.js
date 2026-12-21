@@ -258,7 +258,7 @@ for(const [key,label,path] of [['cameras','Cámaras','M3 5h12v14H3z M15 10l6-4v1
  const b=document.createElement('button');b.type='button';b.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path+'"/></svg><span>'+label+'</span>';b.onclick=()=>switchMobileTab(key);mobileButtons.set(key,b);mobileNav.append(b);
 }
 document.body.append(mobileNav);
-const allToggle=document.createElement('button');allToggle.type='button';allToggle.className='mobile-play-all';$('cameras').before(allToggle);
+const allToggle=document.createElement('button');allToggle.type='button';allToggle.className='mobile-play-all';
 cameraNav.classList.add('camera-selector');
 function updateAllToggle(){const active=[...cards.values()].some(c=>c.video||c.button.disabled);allToggle.textContent=active?'■ Detener todas':'▶ Reproducir todas';}
 function resumeMobile(){if(document.hidden||sessionRevoked||mobileTab!=='cameras')return;if(mobilePlayback==='all'){for(const c of cards.values())if(!c.video&&!c.button.disabled)c.button.click()}else if(mobilePlayback==='single'){const c=cards.get(activeCamera);if(c&&!c.video&&!c.button.disabled)c.button.click()}updateAllToggle()}
