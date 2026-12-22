@@ -125,7 +125,7 @@ function setCameraLive(c,live){
  c.label?.setAttribute('aria-label',c.name+(live?' · En vivo':''));
 }
 function bindCameraZoom(media,video){
- let scale=1,x=0,y=0,gesture=null,lastTap=null,blocked=false;
+ let scale=1,x=0,y=0,gesture=null,lastTap=null,blocked=false,drag=null;
  media.style.touchAction='pan-y';
  const badge=document.createElement('span');
  badge.style.cssText='position:absolute;bottom:4px;right:5px;z-index:5;color:white;font:bold 10px monospace;text-shadow:0 1px 2px black,0 -1px 2px black;pointer-events:none';
@@ -135,13 +135,13 @@ function bindCameraZoom(media,video){
   x=Math.max(-w*(scale-1)/2,Math.min(w*(scale-1)/2,x));
   y=Math.max(-h*(scale-1)/2,Math.min(h*(scale-1)/2,y));
   video.style.transform=scale===1?'':`translate(${x}px,${y}px) scale(${scale})`;
-  badge.hidden=scale===1;badge.textContent=scale.toFixed(1)+'×';
+  media.style.touchAction=scale>1?'none':'pan-y';badge.hidden=scale===1;badge.textContent=scale.toFixed(1)+'×';
  };
  const point=e=>{const a=e.touches[0],b=e.touches[1],r=media.getBoundingClientRect();return {d:Math.max(1,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)),x:(a.clientX+b.clientX)/2-r.left-r.width/2,y:(a.clientY+b.clientY)/2-r.top-r.height/2}};
- const start=e=>{if(e.touches.length===2){if(e.cancelable)e.preventDefault();const p=point(e);gesture={...p,scale,tx:x,ty:y};blocked=true;lastTap=null}else if(e.touches.length===1&&!blocked){lastTap=lastTap||null;gesture=null}};
- const move=e=>{if(e.touches.length!==2||!gesture)return;if(e.cancelable)e.preventDefault();const p=point(e);scale=Math.max(1,Math.min(4,gesture.scale*p.d/gesture.d));const ratio=scale/gesture.scale;x=p.x-(gesture.x-gesture.tx)*ratio;y=p.y-(gesture.y-gesture.ty)*ratio;render()};
- const end=e=>{gesture=null;if(blocked){if(e.cancelable)e.preventDefault();if(!e.touches.length)blocked=false;return}if(e.touches.length||e.target.closest('button'))return;const t=e.changedTouches[0],now=Date.now();if(lastTap&&now-lastTap.time<300&&Math.hypot(t.clientX-lastTap.x,t.clientY-lastTap.y)<24){scale=1;x=y=0;render();lastTap=null;if(e.cancelable)e.preventDefault()}else lastTap={time:now,x:t.clientX,y:t.clientY}};
- const cancel=()=>{gesture=null;blocked=false;lastTap=null};
+ const start=e=>{if(e.touches.length===2){if(e.cancelable)e.preventDefault();const p=point(e);gesture={...p,scale,tx:x,ty:y};blocked=true;drag=null;lastTap=null}else if(e.touches.length===1&&!blocked){gesture=null;const t=e.touches[0];drag={x:t.clientX,y:t.clientY,tx:x,ty:y,moved:false}}};
+ const move=e=>{if(e.touches.length===1&&drag&&!blocked&&scale>1){const t=e.touches[0],dx=t.clientX-drag.x,dy=t.clientY-drag.y;if(Math.hypot(dx,dy)>5)drag.moved=true;if(drag.moved){if(e.cancelable)e.preventDefault();x=drag.tx+dx;y=drag.ty+dy;render()}return}if(e.touches.length!==2||!gesture)return;if(e.cancelable)e.preventDefault();const p=point(e);scale=Math.max(1,Math.min(4,gesture.scale*p.d/gesture.d));const ratio=scale/gesture.scale;x=p.x-(gesture.x-gesture.tx)*ratio;y=p.y-(gesture.y-gesture.ty)*ratio;render()};
+ const end=e=>{gesture=null;const moved=drag?.moved;drag=null;if(moved){lastTap=null;if(e.cancelable)e.preventDefault();return}if(blocked){if(e.cancelable)e.preventDefault();if(!e.touches.length)blocked=false;return}if(e.touches.length||e.target.closest('button'))return;const t=e.changedTouches[0],now=Date.now();if(lastTap&&now-lastTap.time<300&&Math.hypot(t.clientX-lastTap.x,t.clientY-lastTap.y)<24){scale=1;x=y=0;render();lastTap=null;if(e.cancelable)e.preventDefault()}else lastTap={time:now,x:t.clientX,y:t.clientY}};
+ const cancel=()=>{gesture=null;drag=null;blocked=false;lastTap=null};
  media.addEventListener('touchstart',start,{passive:false});media.addEventListener('touchmove',move,{passive:false});media.addEventListener('touchend',end,{passive:false});media.addEventListener('touchcancel',cancel);
  return ()=>{media.removeEventListener('touchstart',start);media.removeEventListener('touchmove',move);media.removeEventListener('touchend',end);media.removeEventListener('touchcancel',cancel);media.style.touchAction='';badge.remove()};
 }
