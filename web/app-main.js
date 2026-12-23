@@ -282,11 +282,20 @@ const captureGridButton=document.createElement('button');
 captureGridButton.type='button';captureGridButton.title='Descargar captura de las cuatro cámaras';captureGridButton.setAttribute('aria-label',captureGridButton.title);
 captureGridButton.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><path d="M8 10h8v8H8z M12 10v8 M8 14h8"/></svg><span>Captura</span>';
 mobileNav.insertBefore(captureGridButton,mobileButtons.get('events'));
-captureGridButton.onclick=()=>{
- if(sessionRevoked)return;
+captureGridButton.onclick=async()=>{
+ if(sessionRevoked||captureGridButton.disabled)return;
+ captureGridButton.disabled=true;
  try{
   const cameras=[...cards.values()];
   if(cameras.length!==4)throw Error('Se necesitan cuatro cámaras.');
+  const animations=[];
+  if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+   for(const c of cameras){
+    const flash=document.createElement('div');flash.style.cssText='position:absolute;inset:0;background:white;opacity:0;pointer-events:none;z-index:9';c.media.append(flash);
+    const effect=flash.animate([{opacity:0},{opacity:.8,offset:.16},{opacity:0}],{duration:320,easing:'ease-out'});animations.push(effect.finished.catch(()=>{}).finally(()=>flash.remove()));
+   }
+   animations.push(captureGridButton.animate([{transform:'scale(1)'},{transform:'scale(.86)',offset:.35},{transform:'scale(1)'}],{duration:260,easing:'ease-out'}).finished.catch(()=>{}));
+  }
   const canvas=document.createElement('canvas'),w=1280,h=720;canvas.width=w*2;canvas.height=h*2;
   const ctx=canvas.getContext('2d'),stamp=cameraTimestamp();
   ctx.fillStyle='#10151c';ctx.fillRect(0,0,canvas.width,canvas.height);
@@ -296,16 +305,9 @@ captureGridButton.onclick=()=>{
    ctx.font='bold 30px sans-serif';ctx.textBaseline='top';ctx.textAlign='left';ctx.lineWidth=4;ctx.strokeStyle='#000';ctx.fillStyle='#fff';ctx.strokeText(c.name,x+20,y+18);ctx.fillText(c.name,x+20,y+18);
    ctx.font='bold 22px monospace';ctx.textAlign='right';ctx.textBaseline='bottom';ctx.strokeText(stamp,x+w-16,y+h-14);ctx.fillText(stamp,x+w-16,y+h-14);ctx.restore();
   });
-  if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
-   for(const c of cameras){
-    const flash=document.createElement('div');flash.style.cssText='position:absolute;inset:0;background:white;opacity:0;pointer-events:none;z-index:9';c.media.append(flash);
-    const effect=flash.animate([{opacity:0},{opacity:.8,offset:.16},{opacity:0}],{duration:320,easing:'ease-out'});effect.onfinish=effect.oncancel=()=>flash.remove();
-   }
-   captureGridButton.animate([{transform:'scale(1)'},{transform:'scale(.86)',offset:.35},{transform:'scale(1)'}],{duration:260,easing:'ease-out'});
-  }
   const now=new Date(),pad=n=>String(n).padStart(2,'0'),name='talos-2x2-'+now.getFullYear()+pad(now.getMonth()+1)+pad(now.getDate())+'-'+pad(now.getHours())+pad(now.getMinutes())+pad(now.getSeconds())+'.jpg';
-  canvas.toBlob(blob=>{if(sessionRevoked)return;if(!blob){setStatus('No se pudo generar la captura.');return}const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);setStatus('Captura de las cuatro cámaras descargada.');},'image/jpeg',0.95);
- }catch(err){setStatus(err.message)}
+  const [blob]=await Promise.all([new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.95)),Promise.all(animations)]);if(sessionRevoked)return;if(!blob)throw Error('No se pudo generar la captura.');const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);setStatus('Captura de las cuatro cámaras descargada.'); 
+ }catch(err){setStatus(err.message)}finally{captureGridButton.disabled=false}
 };
 document.body.append(mobileNav);
 const allToggle=document.createElement('button');allToggle.type='button';allToggle.className='mobile-play-all';
