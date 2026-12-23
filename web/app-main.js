@@ -278,13 +278,37 @@ const mobileButtons=new Map();
 for(const [key,label,path] of [['cameras','Cámaras','M3 5h12v14H3z M15 10l6-4v12l-6-4'],['events','Eventos','M3 12a9 9 0 1 0 3-7 M3 3v6h6 M12 7v5l3 2']]){
  const b=document.createElement('button');b.type='button';b.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+path+'"/></svg><span>'+label+'</span>';b.onclick=()=>switchMobileTab(key);mobileButtons.set(key,b);mobileNav.append(b);
 }
+const captureGridButton=document.createElement('button');
+captureGridButton.type='button';captureGridButton.title='Descargar captura de las cuatro cámaras';captureGridButton.setAttribute('aria-label',captureGridButton.title);
+captureGridButton.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><path d="M8 10h8v8H8z M12 10v8 M8 14h8"/></svg><span>Captura</span>';
+mobileNav.insertBefore(captureGridButton,mobileButtons.get('events'));
+captureGridButton.onclick=()=>{
+ if(sessionRevoked)return;
+ try{
+  const cameras=[...cards.values()];
+  if(cameras.length!==4)throw Error('Se necesitan cuatro cámaras.');
+  const unavailable=cameras.filter(c=>!c.video||c.video.readyState<2||!c.video.videoWidth||c.video.paused);
+  if(unavailable.length)throw Error('Espera a que estén en vivo: '+unavailable.map(c=>c.name).join(', '));
+  const canvas=document.createElement('canvas'),w=1280,h=720;canvas.width=w*2;canvas.height=h*2;
+  const ctx=canvas.getContext('2d'),stamp=cameraTimestamp();
+  ctx.fillStyle='#10151c';ctx.fillRect(0,0,canvas.width,canvas.height);
+  cameras.forEach((c,i)=>{
+   const x=(i%2)*w,y=Math.floor(i/2)*h,v=c.video,ratio=Math.min(w/v.videoWidth,h/v.videoHeight),vw=v.videoWidth*ratio,vh=v.videoHeight*ratio;
+   ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();ctx.drawImage(v,x+(w-vw)/2,y+(h-vh)/2,vw,vh);
+   ctx.font='bold 30px sans-serif';ctx.textBaseline='top';ctx.textAlign='left';ctx.lineWidth=4;ctx.strokeStyle='#000';ctx.fillStyle='#fff';ctx.strokeText(c.name,x+20,y+18);ctx.fillText(c.name,x+20,y+18);
+   ctx.font='bold 22px monospace';ctx.textAlign='right';ctx.textBaseline='bottom';ctx.strokeText(stamp,x+w-16,y+h-14);ctx.fillText(stamp,x+w-16,y+h-14);ctx.restore();
+  });
+  const now=new Date(),pad=n=>String(n).padStart(2,'0'),name='talos-2x2-'+now.getFullYear()+pad(now.getMonth()+1)+pad(now.getDate())+'-'+pad(now.getHours())+pad(now.getMinutes())+pad(now.getSeconds())+'.jpg';
+  canvas.toBlob(blob=>{if(sessionRevoked)return;if(!blob){setStatus('No se pudo generar la captura.');return}const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);setStatus('Captura de las cuatro cámaras descargada.');},'image/jpeg',0.95);
+ }catch(err){setStatus(err.message)}
+};
 document.body.append(mobileNav);
 const allToggle=document.createElement('button');allToggle.type='button';allToggle.className='mobile-play-all';
 cameraNav.classList.add('camera-selector');
 function updateAllToggle(){const active=[...cards.values()].some(c=>c.video||c.button.disabled);allToggle.textContent=active?'■ Detener todas':'▶ Reproducir todas';}
 function resumeMobile(){if(document.hidden||sessionRevoked||mobileTab!=='cameras')return;if(mobilePlayback==='all'){for(const c of cards.values())if(!c.video&&!c.button.disabled)c.button.click()}else if(mobilePlayback==='single'){const c=cards.get(activeCamera);if(c&&!c.video&&!c.button.disabled)c.button.click()}updateAllToggle()}
 allToggle.onclick=()=>{if([...cards.values()].some(c=>c.video||c.button.disabled)){mobilePlayback='none';for(const c of cards.values())stop(c)}else{mobilePlayback='all';resumeMobile()}updateAllToggle()};
-function applyMobileLayout(){document.body.classList.toggle('talos-mobile',mobileLayout.matches);document.body.classList.toggle('talos-mobile-events',mobileLayout.matches&&mobileTab==='events');for(const [key,b] of mobileButtons)b.setAttribute('aria-pressed',String(key===mobileTab));applyCameraVisibility();updateAllToggle()}
+function applyMobileLayout(){captureGridButton.hidden=mobileTab!=='cameras';captureGridButton.style.display=mobileTab==='cameras'?'':'none';document.body.classList.toggle('talos-mobile',mobileLayout.matches);document.body.classList.toggle('talos-mobile-events',mobileLayout.matches&&mobileTab==='events');for(const [key,b] of mobileButtons)b.setAttribute('aria-pressed',String(key===mobileTab));applyCameraVisibility();updateAllToggle()}
 function switchMobileTab(key){if(key===mobileTab)return;mobileTab=key;try{localStorage.setItem('talos.mobileTab',key)}catch{}applyMobileLayout();window.scrollTo(0,0);if(key==='cameras')checkSession().then(resumeMobile).catch(e=>setStatus(e.message))}
 mobileLayout.addEventListener('change',()=>{applyMobileLayout();checkSession().then(playActiveCamera).catch(e=>setStatus(e.message))});
 
