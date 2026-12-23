@@ -296,6 +296,13 @@ captureGridButton.onclick=()=>{
    ctx.font='bold 30px sans-serif';ctx.textBaseline='top';ctx.textAlign='left';ctx.lineWidth=4;ctx.strokeStyle='#000';ctx.fillStyle='#fff';ctx.strokeText(c.name,x+20,y+18);ctx.fillText(c.name,x+20,y+18);
    ctx.font='bold 22px monospace';ctx.textAlign='right';ctx.textBaseline='bottom';ctx.strokeText(stamp,x+w-16,y+h-14);ctx.fillText(stamp,x+w-16,y+h-14);ctx.restore();
   });
+  if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+   for(const c of cameras){
+    const flash=document.createElement('div');flash.style.cssText='position:absolute;inset:0;background:white;opacity:0;pointer-events:none;z-index:9';c.media.append(flash);
+    const effect=flash.animate([{opacity:0},{opacity:.8,offset:.16},{opacity:0}],{duration:320,easing:'ease-out'});effect.onfinish=effect.oncancel=()=>flash.remove();
+   }
+   captureGridButton.animate([{transform:'scale(1)'},{transform:'scale(.86)',offset:.35},{transform:'scale(1)'}],{duration:260,easing:'ease-out'});
+  }
   const now=new Date(),pad=n=>String(n).padStart(2,'0'),name='talos-2x2-'+now.getFullYear()+pad(now.getMonth()+1)+pad(now.getDate())+'-'+pad(now.getHours())+pad(now.getMinutes())+pad(now.getSeconds())+'.jpg';
   canvas.toBlob(blob=>{if(sessionRevoked)return;if(!blob){setStatus('No se pudo generar la captura.');return}const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);setStatus('Captura de las cuatro cámaras descargada.');},'image/jpeg',0.95);
  }catch(err){setStatus(err.message)}
