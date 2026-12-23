@@ -96,8 +96,8 @@ async function startLiveRTC(c,video,camera,request){
  const controller=new AbortController(),pc=new RTCPeerConnection({bundlePolicy:'max-bundle',iceServers:[]});
  c.liveAbort=controller;c.rtc=pc;
  const current=()=>c.rtc===pc&&request===c.request&&!sessionRevoked&&!document.hidden;
- const fail=message=>{if(current()){stop(c);setStatus(message)}};
- c.liveTimer=setTimeout(()=>fail('WebRTC no conectó. Revisa el puerto 8555 de go2rtc en tu LAN o VPN.'),25000);
+ const fail=message=>{if(current())retryCamera(c,message)};
+ c.liveTimer=setTimeout(()=>fail('WebRTC no conectó. Revisa el puerto 8555 de go2rtc en tu LAN o VPN.'),c.liveTimeout);
  pc.ontrack=event=>{
   if(!current())return;
   if(event.streams?.[0])video.srcObject=event.streams[0];
@@ -106,7 +106,7 @@ async function startLiveRTC(c,video,camera,request){
  };
  pc.onconnectionstatechange=()=>{
   if(!current())return;
-  if(pc.connectionState==='connected'){clearTimeout(c.liveTimer);c.liveTimer=null}
+  if(pc.connectionState==='connected'){if(video.readyState>=2&&!video.paused){clearTimeout(c.liveTimer);c.liveTimer=null}}
   else if(pc.connectionState==='failed'||pc.connectionState==='disconnected')fail('La conexión WebRTC se interrumpió. Pulsa play para reintentar.');
  };
  pc.addTransceiver('video',{direction:'recvonly'});pc.addTransceiver('audio',{direction:'recvonly'});
@@ -146,8 +146,8 @@ function bindCameraZoom(media,video){
  return ()=>{media.removeEventListener('touchstart',start);media.removeEventListener('touchmove',move);media.removeEventListener('touchend',end);media.removeEventListener('touchcancel',cancel);media.style.touchAction='';badge.remove()};
 }
 function bindLiveIndicator(c,video){
- video.onplaying=()=>{if(c.video===video){setCameraLive(c,true);scheduleMiniPlayers()}};
- video.onwaiting=video.onstalled=()=>{if(c.video===video)setCameraLive(c,false)};
+ video.onplaying=()=>{if(c.video===video){clearTimeout(c.liveTimer);c.liveTimer=null;c.retries=0;setCameraLive(c,true);scheduleMiniPlayers()}};
+ video.onwaiting=video.onstalled=()=>{if(c.video===video){setCameraLive(c,false);if(!c.liveTimer)c.liveTimer=setTimeout(()=>{if(c.video===video)retryCamera(c,'La transmisión dejó de responder.')},c.liveTimeout)}};
 }
 function recordingControl(camera,report){
  const button=document.createElement('button');button.type='button';button.className='camera-record';button.hidden=true;
@@ -224,7 +224,14 @@ function screenshotButton(video,camera,report,timestamp=false,position='BL'){
  };
  return button;
 }
-function stop(c){c.disposeZoom?.();c.disposeZoom=null;setCameraLive(c,false);c.recording?.setVideo(null);c.screenshot?.remove();c.screenshot=null;clearInterval(c.timestampTimer);c.timestampTimer=null;c.timestampOverlay?.remove();c.timestampOverlay=null;clearTimeout(c.liveTimer);c.liveTimer=null;if(c.liveAbort){c.liveAbort.abort();c.liveAbort=null}if(c.rtc){c.rtc.ontrack=c.rtc.onconnectionstatechange=null;c.rtc.close();c.rtc=null}c.card.classList.remove('is-mini');c.request++;if(c.video){const v=c.video;c.video=null;v.onpause=v.onerror=v.onplaying=v.onwaiting=v.onstalled=null;v.pause();if(v.srcObject){for(const track of v.srcObject.getTracks())track.stop();v.srcObject=null}v.removeAttribute('src');v.load();v.remove()}c.img.hidden=false;c.button.hidden=false;c.button.disabled=false;c.button.textContent='▶';c.button.setAttribute('aria-label',`Ver en vivo: ${c.name}`);c.onPlaybackChange?.();scheduleMiniPlayers()}
+function retryCamera(c,message){
+ const attempt=(c.retries||0)+1;stop(c);
+ if(sessionRevoked||document.hidden)return;
+ if(attempt>3){setStatus(c.name+': '+message);return}
+ c.retries=attempt;c.button.disabled=true;c.button.textContent='…';c.button.setAttribute('aria-label',`Reconectando ${c.name} (${attempt}/3)`);setStatus(`${c.name}: reconectando (${attempt}/3)…`);c.onPlaybackChange?.();
+ c.retryTimer=setTimeout(()=>{c.retryTimer=null;if(sessionRevoked||document.hidden){stop(c);return}c.button.disabled=false;c.start(true)},c.retryDelay);
+}
+function stop(c){clearTimeout(c.retryTimer);c.retryTimer=null;c.retries=0;c.disposeZoom?.();c.disposeZoom=null;setCameraLive(c,false);c.recording?.setVideo(null);c.screenshot?.remove();c.screenshot=null;clearInterval(c.timestampTimer);c.timestampTimer=null;c.timestampOverlay?.remove();c.timestampOverlay=null;clearTimeout(c.liveTimer);c.liveTimer=null;if(c.liveAbort){c.liveAbort.abort();c.liveAbort=null}if(c.rtc){c.rtc.ontrack=c.rtc.onconnectionstatechange=null;c.rtc.close();c.rtc=null}c.card.classList.remove('is-mini');c.request++;if(c.video){const v=c.video;c.video=null;v.onpause=v.onerror=v.onplaying=v.onwaiting=v.onstalled=null;v.pause();if(v.srcObject){for(const track of v.srcObject.getTracks())track.stop();v.srcObject=null}v.removeAttribute('src');v.load();v.remove()}c.img.hidden=false;c.button.hidden=false;c.button.disabled=false;c.button.textContent='▶';c.button.setAttribute('aria-label',`Ver en vivo: ${c.name}`);c.onPlaybackChange?.();scheduleMiniPlayers()}
 for(const camera of cfg.cameras){
  if(camera.history!==false){const opt=new Option(camera.name,camera.code);$('filter').add(opt);}
  const card=document.createElement('article');card.className='card';
@@ -233,9 +240,11 @@ for(const camera of cfg.cameras){
  const name=document.createElement('strong');name.className='camera-name';name.textContent=camera.name;
  const button=document.createElement('button');button.className='camera-play';button.type='button';button.textContent='▶';button.setAttribute('aria-label',`Ver en vivo: ${camera.name}`);
  const miniClose=document.createElement('button');miniClose.className='camera-mini-close';miniClose.type='button';miniClose.textContent='×';miniClose.setAttribute('aria-label',`Cerrar cámara flotante: ${camera.name}`);media.append(img,name,button,miniClose);card.append(media);$('cameras').append(card);
- const c={img,button,card,media,label:name,name:camera.name,video:null,request:0,miniDismissed:false};c.onPlaybackChange=()=>updateAllToggle();cards.set(camera.code,c);miniClose.onclick=()=>{c.miniDismissed=true;stop(c)};
- button.onclick=async()=>{
-  if(c.video||button.disabled)return;
+ const c={img,button,card,media,label:name,name:camera.name,video:null,request:0,miniDismissed:false,retries:0,liveTimeout:camera.name.toLowerCase()==='london'?60000:30000,retryDelay:camera.name.toLowerCase()==='london'?3000:2000};c.onPlaybackChange=()=>updateAllToggle();cards.set(camera.code,c);miniClose.onclick=()=>{c.miniDismissed=true;stop(c)};
+ button.onclick=()=>c.start(false);
+ c.start=async(retrying=false)=>{
+  if(c.video||button.disabled||sessionRevoked||document.hidden)return;
+  if(!retrying)c.retries=0;
   const request=++c.request;button.disabled=true;button.textContent='…';updateAllToggle();button.setAttribute('aria-label','Iniciando transmisión');
   try{
    await checkSession();
@@ -246,9 +255,9 @@ for(const camera of cfg.cameras){
    if(!c.recording){c.recording=recordingControl(()=>camera.code,setStatus);media.append(c.recording.element)}c.recording.setVideo(v);
    bindLiveIndicator(c,v);
    v.onpause=()=>{if(c.video===v){if(c.card.classList.contains('carousel-hidden')&&!document.hidden){v.play().catch(()=>{});return}stop(c);button.focus()}};
-   v.onerror=()=>{if(c.video===v){stop(c);setStatus('No se pudo iniciar la transmisión.')}};
+   v.onerror=()=>{if(c.video===v){retryCamera(c,'No se pudo iniciar la transmisión.')}};
    await startLiveRTC(c,v,camera,request);
-  }catch(e){if(request===c.request){stop(c);setStatus(e.message)}}
+  }catch(e){if(request===c.request){retryCamera(c,e.message)}}
  };
 }
 const cameraNav=document.createElement('div');cameraNav.setAttribute('aria-label','Seleccionar cámara');cameraNav.style.cssText='display:flex;justify-content:center;gap:12px;margin:8px 0';$('cameras').after(cameraNav);
