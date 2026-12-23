@@ -287,14 +287,12 @@ captureGridButton.onclick=()=>{
  try{
   const cameras=[...cards.values()];
   if(cameras.length!==4)throw Error('Se necesitan cuatro cámaras.');
-  const unavailable=cameras.filter(c=>!c.video||c.video.readyState<2||!c.video.videoWidth||c.video.paused);
-  if(unavailable.length)throw Error('Espera a que estén en vivo: '+unavailable.map(c=>c.name).join(', '));
   const canvas=document.createElement('canvas'),w=1280,h=720;canvas.width=w*2;canvas.height=h*2;
   const ctx=canvas.getContext('2d'),stamp=cameraTimestamp();
   ctx.fillStyle='#10151c';ctx.fillRect(0,0,canvas.width,canvas.height);
   cameras.forEach((c,i)=>{
-   const x=(i%2)*w,y=Math.floor(i/2)*h,v=c.video,ratio=Math.min(w/v.videoWidth,h/v.videoHeight),vw=v.videoWidth*ratio,vh=v.videoHeight*ratio;
-   ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();ctx.drawImage(v,x+(w-vw)/2,y+(h-vh)/2,vw,vh);
+   const x=(i%2)*w,y=Math.floor(i/2)*h,v=c.video,live=v&&v.readyState>=2&&v.videoWidth&&v.videoHeight&&!v.paused;
+   ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();ctx.fillStyle='#000';ctx.fillRect(x,y,w,h);if(live){const ratio=Math.min(w/v.videoWidth,h/v.videoHeight),vw=v.videoWidth*ratio,vh=v.videoHeight*ratio;ctx.drawImage(v,x+(w-vw)/2,y+(h-vh)/2,vw,vh)}
    ctx.font='bold 30px sans-serif';ctx.textBaseline='top';ctx.textAlign='left';ctx.lineWidth=4;ctx.strokeStyle='#000';ctx.fillStyle='#fff';ctx.strokeText(c.name,x+20,y+18);ctx.fillText(c.name,x+20,y+18);
    ctx.font='bold 22px monospace';ctx.textAlign='right';ctx.textBaseline='bottom';ctx.strokeText(stamp,x+w-16,y+h-14);ctx.fillText(stamp,x+w-16,y+h-14);ctx.restore();
   });
